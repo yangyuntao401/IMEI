@@ -1,0 +1,10 @@
+.tools/
+.cache/
+.tmp/
+.gradle/
+.idea/
+**/build/
+**/.cxx/
+local.properties
+*.iml
+*.apk

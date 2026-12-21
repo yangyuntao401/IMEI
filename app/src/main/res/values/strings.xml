@@ -1,0 +1,4 @@
+<resources>
+    <string name="youtube_caption_accessibility_name">英语精听 YouTube 字幕</string>
+    <string name="youtube_caption_accessibility_description">在开启 YouTube 字幕学习时读取 YouTube 屏幕上可见的字幕，用于双语显示和查词。</string>
+</resources>
