@@ -1,0 +1,113 @@
+package com.immersion.learn
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import com.immersion.learn.data.StudyDatabase
+import com.immersion.learn.data.VocabularyEntry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class App : Application() {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun onCreate() {
+        super.onCreate()
+        createChannels()
+        seedInitialVocabularyIfNeeded()
+    }
+
+    private fun createChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        val overlay = NotificationChannel(
+            CHANNEL_OVERLAY,
+            getString(R.string.overlay_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "悬浮精读会话状态"
+            setShowBadge(false)
+        }
+        val download = NotificationChannel(
+            CHANNEL_DOWNLOAD,
+            getString(R.string.download_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "本地翻译模型下载进度"
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(overlay)
+        nm.createNotificationChannel(download)
+    }
+
+    /** 首次安装写入原型展示用的 4 个示例生词，之后完全由用户增删。 */
+    private fun seedInitialVocabularyIfNeeded() {
+        val prefs = getSharedPreferences(AppPreferences.PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getBoolean(AppPreferences.KEY_SEEDED, false)) return
+        appScope.launch {
+            runCatching {
+                val dao = StudyDatabase.get(this@App).vocabularyDao()
+                if (dao.count() == 0) {
+                    val now = System.currentTimeMillis()
+                    val exampleContext =
+                        "Native speakers rely heavily on context and subtle tone rather than literal meaning."
+                    val exampleHabit =
+                        "Over time, this effortless habit turns passive watching into genuine language immersion."
+                    dao.upsert(
+                        VocabularyEntry(
+                            word = "context",
+                            phonetic = "ˈkɒntekst",
+                            partOfSpeech = "n.",
+                            definition = "上下文；语境；背景",
+                            example = "",
+                            sourceSentence = exampleContext,
+                            createdAt = now + 4
+                        )
+                    )
+                    dao.upsert(
+                        VocabularyEntry(
+                            word = "subtle",
+                            phonetic = "ˈsʌtl",
+                            partOfSpeech = "adj.",
+                            definition = "微妙的；细腻的；难以察觉的",
+                            example = "",
+                            sourceSentence = exampleContext,
+                            createdAt = now + 3
+                        )
+                    )
+                    dao.upsert(
+                        VocabularyEntry(
+                            word = "effortless",
+                            phonetic = "ˈefətləs",
+                            partOfSpeech = "adj.",
+                            definition = "毫不费力的；轻松自然的",
+                            example = "",
+                            sourceSentence = exampleHabit,
+                            createdAt = now + 2
+                        )
+                    )
+                    dao.upsert(
+                        VocabularyEntry(
+                            word = "immersion",
+                            phonetic = "ɪˈmɜːʃn",
+                            partOfSpeech = "n.",
+                            definition = "沉浸；浸入式学习",
+                            example = "",
+                            sourceSentence = exampleHabit,
+                            createdAt = now + 1
+                        )
+                    )
+                }
+                prefs.edit().putBoolean(AppPreferences.KEY_SEEDED, true).apply()
+            }
+        }
+    }
+
+    companion object {
+        const val CHANNEL_OVERLAY = "overlay_caption"
+        const val CHANNEL_DOWNLOAD = "model_download"
+    }
+}

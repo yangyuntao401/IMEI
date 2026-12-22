@@ -1,275 +1,469 @@
 package com.immersion.learn
 
-import android.content.ComponentName
 import android.content.Context
+import android.media.MediaMetadata
 import android.media.session.MediaController
-import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
-import android.service.notification.NotificationListenerService
-import android.provider.Settings
+import android.os.SystemClock
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlin.math.abs
 
-class StudyMediaListener : NotificationListenerService() {
-    private val manager by lazy { getSystemService(MediaSessionManager::class.java) }
-    private val component get() = ComponentName(this, StudyMediaListener::class.java)
-    private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { MediaBridge.attach(it.orEmpty()) }
-    override fun onListenerConnected() {
-        super.onListenerConnected()
-        runCatching {
-            manager.addOnActiveSessionsChangedListener(sessions, component)
-            MediaBridge.attach(manager.getActiveSessions(component))
-        }
-    }
-    override fun onListenerDisconnected() {
-        runCatching { manager.removeOnActiveSessionsChangedListener(sessions) }
-        MediaBridge.attach(emptyList())
-        super.onListenerDisconnected()
-    }
-    override fun onDestroy() {
-        runCatching { manager.removeOnActiveSessionsChangedListener(sessions) }
-        MediaBridge.attach(emptyList())
-        super.onDestroy()
-    }
-    companion object {
-        fun enabled(context: Context): Boolean {
-            val component = ComponentName(context, StudyMediaListener::class.java)
-            return Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
-                ?.split(':')?.any { ComponentName.unflattenFromString(it) == component } == true
-        }
-    }
-}
+data class MediaBridgeState(
+    val sessionActive: Boolean = false,
+    val mode: ReadingMode = ReadingMode.INTENSIVE,
+    val playing: Boolean = false,
+    val paused: Boolean = false,
+    val cueIndex: Int = -1,
+    val positionMs: Long = 0L,
+    val overlayVisible: Boolean = false,
+    val replayOnlyCurrent: Boolean = false,
+    val offsetMs: Int = 0
+)
 
-data class MediaInfo(val available: Boolean = false, val playing: Boolean = false,
-    val title: String = "", val canPlay: Boolean = false, val canSeek: Boolean = false)
+/**
+ * 高保真对齐 immersionlearn.html 的双模式 MediaSession 状态机：
+ * - 模式 A 逐句精听：只要会话在就显示悬浮窗；播放到 (cue.endMs - 50 + offsetMs) 自动 pause。
+ * - 模式 B 静默伴读：正常播放隐藏（0 遮挡）；暂停瞬间弹出当前句；
+ *   点「重听本句」置 replayOnlyCurrent=true，播放期间临时保持显示并在句末自动 pause 后复位。
+ * - 会话 STOPPED/NONE/丢失时立即结束：悬浮窗马上消失，并清理会话、释放引擎，不保留恢复宽限期。
+ */
+class MediaBridge(
+    context: Context,
+    private val cues: List<SubtitleCue>,
+    private val title: String,
+    private val videoId: String,
+    initialMode: ReadingMode,
+    initialOffsetMs: Int,
+    private val listener: Listener
+) : MediaSessionTracker.Listener {
 
-data class MediaSentence(val sentence: Sentence, val start: Long, val end: Long)
-
-/** Maps captured audio time to the external player's reported position. */
-object MediaBridge {
-    private val mutable = MutableStateFlow(MediaInfo())
-    val state = mutable.asStateFlow()
-    @Volatile private var controller: MediaController? = null
-    private var epoch = 0
-    private data class Anchor(val audio: Long, val position: Long, val epoch: Int, val speed: Float)
-    private val anchors = ArrayDeque<Anchor>()
-    private val sentences = mutableListOf<MediaSentence>()
-    private var lastAutoEnd = -1L
-    private var capture = false
-    private var autoPause = false
-    private var nativeText: String? = null
-    private val main = Handler(Looper.getMainLooper())
-    private var pendingSeek: Pair<MediaController, Long>? = null
-    private var pauseRetries = 0
-    private val finishPause = Runnable { completePausedSeek() }
-    private val callback = object : MediaController.Callback() {
-        override fun onPlaybackStateChanged(state: PlaybackState?) {
-            refresh()
-            if (state?.state == PlaybackState.STATE_PAUSED) completePausedSeek()
-        }
-        override fun onMetadataChanged(metadata: android.media.MediaMetadata?) { refresh() }
-        override fun onSessionDestroyed() { attach(emptyList()) }
+    interface Listener {
+        fun onSessionEnded(reason: String)
     }
 
-    @Synchronized fun attach(list: List<MediaController>) {
-        val players = list.filter {
-            val s = it.playbackState
-            it.packageName != "com.android.server.telecom" && s != null &&
-                s.actions and (PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                    PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SEEK_TO) != 0L
-        }
-        val selected = players.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-            ?: players.firstOrNull { it.sessionToken == controller?.sessionToken }
-            ?: players.firstOrNull()
-        if (controller?.sessionToken != selected?.sessionToken) {
-            clearPendingSeek()
-            controller?.unregisterCallback(callback)
-            controller = selected
-            selected?.registerCallback(callback)
-            epoch++
-            anchors.clear()
-            sentences.clear()
-            lastAutoEnd = -1
-        }
-        refresh()
-    }
+    private val appContext = context.applicationContext
+    private val handler = Handler(Looper.getMainLooper())
+    private val mutable = MutableStateFlow(MediaBridgeState())
+    val state: StateFlow<MediaBridgeState> = mutable.asStateFlow()
 
-    /** Recover even when the notification listener is enabled but its service was disconnected. */
-    fun refreshSessions(context: Context) {
-        try {
-            val manager = context.getSystemService(MediaSessionManager::class.java)
-            attach(manager.getActiveSessions(ComponentName(context, StudyMediaListener::class.java)))
-        } catch (_: SecurityException) {
-            attach(emptyList())
-        } catch (_: RuntimeException) {
-            // Retain the last session on transient system service failures.
+    private var tracker: MediaSessionTracker? = null
+    private var controller: MediaController? = null
+    private var mode: ReadingMode = initialMode
+    private var offsetMs: Int = initialOffsetMs.coerceIn(-300, 300)
+
+    @Volatile private var sessionState: Int = PlaybackState.STATE_NONE
+    private var sessionActive = false
+    private var initialHandled = false
+    private var currentCueIndex = -1
+    private var realPosMs = 0L
+    private var replayOnlyCurrent = false
+    private var autoPauseIssued = false
+    private var internalPlayPending = false
+    private var ticksRunning = false
+    @Volatile private var ended = false
+    private var lastVerifyAtMs = 0L
+    private var baselineMediaId: String? = null
+    private var baselineTitle: String? = null
+    private var baselineDurationMs: Long = -1L
+    private var baselineEstablished = false
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (!ticksRunning) return
+            tick()
+            if (ticksRunning) handler.postDelayed(this, TICK_MS)
         }
     }
 
-    private fun refresh() {
-        val c = controller
-        val s = c?.playbackState
-        val actions = s?.actions ?: 0L
-        mutable.value = MediaInfo(c != null && s != null, s?.state == PlaybackState.STATE_PLAYING,
-            c?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
-                ?: c?.packageName.orEmpty(),
-            actions and (PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                PlaybackState.ACTION_PLAY_PAUSE) != 0L,
-            actions and PlaybackState.ACTION_SEEK_TO != 0L)
+    fun start() {
+        if (tracker != null) return
+        tracker = MediaSessionTracker(appContext, this)
+        ticksRunning = true
+        handler.post(ticker)
+        tracker?.start()
+        publish()
     }
 
-    @Synchronized fun beginCapture(enabled: Boolean) {
-        capture = enabled
-        anchors.clear()
-        sentences.clear()
-        lastAutoEnd = -1
-        epoch++
-        nativeText = null
+    fun stop() {
+        ended = true
+        ticksRunning = false
+        handler.removeCallbacks(ticker)
+        tracker?.stop()
+        tracker = null
+        controller = null
+        sessionActive = false
+        sessionState = PlaybackState.STATE_NONE
+        replayOnlyCurrent = false
+        publish()
     }
 
-    @Synchronized fun beginNativeCaptions() { beginCapture(false) }
+    // ---------------------------------------------------------------------
+    // MediaSessionTracker.Listener
+    // ---------------------------------------------------------------------
 
-    @Synchronized fun captureEpoch(): Int = epoch
+    override fun onControllerAttached(controller: MediaController) {
+        if (ended) return
+        this.controller = controller
+        initialHandled = false
+        if (!ticksRunning) {
+            ticksRunning = true
+            handler.post(ticker)
+        }
+    }
 
-    /** Returns the previous caption when a confirmed boundary caused a pause. */
-    @Synchronized fun onNativeCaption(text: String): String? {
-        val old = nativeText
-        if (text == old) return null
-        nativeText = text
-        val c = controller ?: return null
-        val pos = position()
-        val extends = old != null && (text.startsWith(old) || old.startsWith(text))
-        if (extends && sentences.isNotEmpty()) {
-            val last = sentences.last()
-            sentences[sentences.lastIndex] = last.copy(sentence = last.sentence.copy(text = text),
-                end = maxOf(last.end, pos))
-        } else {
-            sentences.lastOrNull()?.let { last ->
-                sentences[sentences.lastIndex] = last.copy(end = maxOf(last.start + 1, pos))
+    override fun onControllerStateChanged(controller: MediaController, state: PlaybackState) {
+        if (ended) return
+        if (this.controller == null) this.controller = controller
+        handlePlaybackState(state)
+    }
+
+    override fun onControllerMetadataChanged(controller: MediaController, metadata: MediaMetadata?) {
+        processMetadata(metadata, "callback")
+    }
+
+    /**
+     * The study session is bound to the shared video. While the YouTube
+     * mini-player remains alive, switching to another video usually keeps the
+     * same MediaSession, so session loss alone cannot detect it. Treat a
+     * media-id, title, or duration change as a video change and end the old
+     * study session immediately. This is also polled from tick(), because
+     * metadata callbacks are not equally reliable on every ROM.
+     */
+    private fun processMetadata(metadata: MediaMetadata?, source: String) {
+        if (ended) return
+        if (metadata == null) {
+            if (baselineEstablished) {
+                endSessionImmediately("metadata cleared ($source)")
             }
-            if (sentences.none { abs(it.start - pos) < 500 }) {
-                sentences.add(MediaSentence(Sentence(text, pos, pos + 1000, 0.0), pos, pos + 1000))
-                sentences.sortBy { it.start }
-                if (sentences.size > 300) sentences.removeAt(0)
-            }
-            if (old != null && old.trimEnd().lastOrNull() in listOf('.', '!', '?') &&
-                autoPause && mutable.value.playing && pos > lastAutoEnd + 700) {
-                lastAutoEnd = pos
-                pauseAt(c, (pos - 150).coerceAtLeast(0))
-                return old
-            }
-        }
-        return null
-    }
-
-    @Synchronized fun setAutoPause(enabled: Boolean) { autoPause = enabled }
-
-    @Synchronized fun markAudio(audio: Long) {
-        if (!capture) return
-        val s = controller?.playbackState ?: return
-        if (s.state != PlaybackState.STATE_PLAYING || s.position < 0) return
-        val now = SystemClock.elapsedRealtime()
-        val position = (s.position + (now - s.lastPositionUpdateTime).coerceAtLeast(0) * s.playbackSpeed).toLong()
-        val last = anchors.lastOrNull()
-        if (last != null && last.epoch == epoch &&
-            abs((position - last.position) - (audio - last.audio) * s.playbackSpeed) > 1200) {
-            epoch++
-            lastAutoEnd = -1
-        }
-        anchors.addLast(Anchor(audio, position, epoch, s.playbackSpeed))
-        while (anchors.size > 1800) anchors.removeFirst()
-    }
-
-    @Synchronized fun onSentence(sentence: Sentence): Boolean {
-        if (!capture || !sentence.finalized || anchors.isEmpty()) return false
-        fun nearest(time: Long) = anchors.minByOrNull { abs(it.audio - time) }
-            ?.takeIf { abs(it.audio - time) <= 900 && it.epoch == epoch }
-        val start = nearest(sentence.start) ?: return false
-        val end = nearest(sentence.end) ?: return false
-        if (abs((end.position - start.position).toDouble() -
-            (sentence.end - sentence.start).toDouble() * start.speed) > 1200) return false
-        val mapped = MediaSentence(sentence,
-            (start.position + (sentence.start - start.audio) * start.speed).toLong().coerceAtLeast(0),
-            (end.position + (sentence.end - end.audio) * end.speed).toLong().coerceAtLeast(0))
-        if (mapped.end <= mapped.start) return false
-        if (sentences.none { abs(it.start - mapped.start) < 500 }) {
-            sentences.add(mapped)
-            sentences.sortBy { it.start }
-            if (sentences.size > 300) sentences.removeAt(0)
-        }
-        if (autoPause && mutable.value.playing && mapped.end > lastAutoEnd + 120) {
-            lastAutoEnd = mapped.end
-            val c = controller ?: return false
-            // Pause at the anchored boundary. The sentence's captured-audio end is already
-            // estimated to include the final word, so seeking there keeps the pause aligned
-            // with the audio instead of trimming a fixed allowance.
-            pauseAt(c, mapped.end.coerceAtLeast(mapped.start + 1))
-            return true
-        }
-        return false
-    }
-
-    private fun clearPendingSeek() {
-        pendingSeek = null
-        main.removeCallbacks(finishPause)
-    }
-
-    private fun pauseAt(c: MediaController, target: Long) {
-        clearPendingSeek()
-        pauseRetries = 0
-        CaptionTrace.event("media.pause_request", "position_ms" to position(), "target_ms" to target,
-            "can_seek" to mutable.value.canSeek)
-        if (mutable.value.canSeek) pendingSeek = c to target
-        c.transportControls.pause()
-        if (pendingSeek != null) main.postDelayed(finishPause, 250)
-    }
-
-    @Synchronized private fun completePausedSeek() {
-        val (c, target) = pendingSeek ?: return
-        if (controller?.sessionToken == c.sessionToken &&
-            c.playbackState?.state == PlaybackState.STATE_PLAYING && pauseRetries < 4) {
-            pauseRetries++
-            main.removeCallbacks(finishPause)
-            main.postDelayed(finishPause, 250)
             return
         }
-        clearPendingSeek()
-        if (controller?.sessionToken != c.sessionToken ||
-            c.playbackState?.state != PlaybackState.STATE_PAUSED) return
-        CaptionTrace.event("media.pause_seek", "paused_position_ms" to position(), "target_ms" to target)
-        epoch++
-        c.transportControls.seekTo(target)
+
+        val mediaId = metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)
+            ?.trim()?.takeIf { it.isNotEmpty() }
+        val rawTitle = metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?: metadata.getString(MediaMetadata.METADATA_KEY_TITLE)
+        val title = rawTitle?.trim()?.removeSuffix(" - YouTube")?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)
+
+        if (!baselineEstablished) {
+            baselineEstablished = true
+            baselineMediaId = mediaId
+            baselineTitle = title
+            baselineDurationMs = durationMs
+            Log.d(TAG, "metadata baseline ($source) title=$title duration=$durationMs mediaId=$mediaId")
+
+            // If the user already switched videos while subtitles were being
+            // parsed, the first metadata we see belongs to another video.
+            val cueDurationMs = cues.maxOfOrNull { it.endMs } ?: -1L
+            if (title != null && this.title.isNotBlank() &&
+                !titlesEquivalent(title, this.title) &&
+                durationMs > 0L && cueDurationMs > 0L &&
+                kotlin.math.abs(durationMs - cueDurationMs) > 3_000L
+            ) {
+                endSessionImmediately(
+                    "already on another video title=$title duration=$durationMs expected=${this.title}"
+                )
+            }
+            return
+        }
+
+        val mediaIdChanged = baselineMediaId != null && mediaId != null && baselineMediaId != mediaId
+        val titleChanged = baselineTitle != null && title != null &&
+            !titlesEquivalent(baselineTitle!!, title)
+        val durationChanged = baselineDurationMs > 0L && durationMs > 0L &&
+            kotlin.math.abs(baselineDurationMs - durationMs) > 1_500L
+
+        if (mediaIdChanged || titleChanged || durationChanged) {
+            endSessionImmediately(
+                "video changed ($source) title=$title duration=$durationMs mediaId=$mediaId " +
+                    "baselineTitle=$baselineTitle baselineDuration=$baselineDurationMs baselineMediaId=$baselineMediaId"
+            )
+            return
+        }
+
+        // Fill in fields YouTube may only publish after playback starts.
+        if (baselineMediaId == null) baselineMediaId = mediaId
+        if (baselineTitle == null) baselineTitle = title
+        if (baselineDurationMs <= 0L && durationMs > 0L) baselineDurationMs = durationMs
     }
 
-    private fun position(): Long {
-        val s = controller?.playbackState ?: return 0
-        return if (s.state == PlaybackState.STATE_PLAYING)
-            (s.position + (SystemClock.elapsedRealtime() - s.lastPositionUpdateTime).coerceAtLeast(0) * s.playbackSpeed).toLong()
-        else s.position.coerceAtLeast(0)
+    private fun titlesEquivalent(first: String, second: String): Boolean {
+        fun normalize(value: String): String = value
+            .trim()
+            .removeSuffix(" - YouTube")
+            .lowercase()
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', '.', '…')
+        val a = normalize(first)
+        val b = normalize(second)
+        if (a.isEmpty() || b.isEmpty()) return true
+        // Metadata titles are sometimes truncated on one surface.
+        return a == b || a.startsWith(b) || b.startsWith(a)
     }
 
-    @Synchronized fun tracePosition(): Long? = if (controller != null) position() else null
+    override fun onControllerLost() {
+        if (ended) return
+        controller = null
+        sessionState = PlaybackState.STATE_NONE
+        replayOnlyCurrent = false
+        autoPauseIssued = false
+        internalPlayPending = false
+        endSessionImmediately("controller lost")
+    }
 
-    @Synchronized fun toggle() {
+    // ---------------------------------------------------------------------
+    // Controls
+    // ---------------------------------------------------------------------
+
+    fun switchMode(): ReadingMode {
+        val next = if (mode == ReadingMode.INTENSIVE) ReadingMode.SILENT else ReadingMode.INTENSIVE
+        setMode(next)
+        return next
+    }
+
+    fun setMode(newMode: ReadingMode) {
+        if (mode == newMode) {
+            publish()
+            return
+        }
+        mode = newMode
+        autoPauseIssued = false
+        internalPlayPending = false
+        publish()
+    }
+
+    fun setOffsetMs(value: Int) {
+        offsetMs = value.coerceIn(-300, 300)
+        publish()
+    }
+
+    /** 重听本句：置 replayOnlyCurrent=true，播完当前句自动暂停并复位。 */
+    fun replay(): Boolean = navigate(0, replay = true)
+
+    fun previous(): Boolean = navigate(-1, replay = false)
+
+    fun next(): Boolean = navigate(+1, replay = false)
+
+    fun currentMode(): ReadingMode = mode
+
+    fun currentCueIndex(): Int = state.value.cueIndex
+
+    fun currentController(): MediaController? = controller
+
+    // ---------------------------------------------------------------------
+    // Playback state handling
+    // ---------------------------------------------------------------------
+
+    private fun handlePlaybackState(state: PlaybackState?) {
+        val newState = state?.state ?: PlaybackState.STATE_NONE
+        val oldState = sessionState
+        sessionState = newState
+
+        if (!isActiveState(newState)) {
+            replayOnlyCurrent = false
+            autoPauseIssued = false
+            internalPlayPending = false
+            realPosMs = state?.position?.coerceAtLeast(0L) ?: realPosMs
+            if (newState == PlaybackState.STATE_CONNECTING) {
+                // The player is still detectable while connecting; keep the
+                // overlay hidden until it reaches a playable state.
+                sessionActive = false
+                publish()
+            } else {
+                // STOPPED/NONE/ERROR means the player is gone: hide and clean up now.
+                endSessionImmediately("playback state=$newState")
+            }
+            return
+        }
+
+        sessionActive = true
+        val pos = getRealTimePositionMs(state!!).coerceAtLeast(0L)
+        realPosMs = pos
+
+        if (!initialHandled) {
+            initialHandled = true
+            currentCueIndex = cueAt(pos)
+            if (newState == PlaybackState.STATE_PAUSED && mode == ReadingMode.INTENSIVE) {
+                // 分享回来时 YouTube 通常停在暂停态：模式 A 自动唤醒并停在本句句末。
+                autoPauseIssued = false
+                internalPlayPending = true
+                controller?.transportControls?.play()
+            }
+            publish()
+            return
+        }
+
+        when (newState) {
+            PlaybackState.STATE_PLAYING -> {
+                val wasInternal = internalPlayPending
+                internalPlayPending = false
+                autoPauseIssued = false
+                if (oldState != PlaybackState.STATE_PLAYING) {
+                    if (!wasInternal) {
+                        // 用户手动点播放：保持当前句索引，从当前位置继续。
+                        if (currentCueIndex !in cues.indices) currentCueIndex = cueAt(pos)
+                    }
+                }
+            }
+            PlaybackState.STATE_PAUSED -> {
+                if (oldState != PlaybackState.STATE_PAUSED && !autoPauseIssued) {
+                    currentCueIndex = cueAt(pos)
+                }
+                autoPauseIssued = false
+            }
+            PlaybackState.STATE_BUFFERING -> {
+                // 缓冲不改变当前句，也不触发暂停。
+            }
+        }
+        publish()
+    }
+
+    private fun tick() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastVerifyAtMs >= VERIFY_INTERVAL_MS) {
+            lastVerifyAtMs = now
+            tracker?.verifyStillActive()
+            if (ended) return
+            controller?.let { processMetadata(it.metadata, "poll") }
+            if (ended) return
+        }
         val c = controller ?: return
-        clearPendingSeek()
-        if (mutable.value.playing) c.transportControls.pause() else c.transportControls.play()
+        val ps = c.playbackState ?: return
+        val newState = ps.state
+        if (newState != sessionState) {
+            handlePlaybackState(ps)
+            return
+        }
+        if (!isActiveState(newState)) return
+
+        when (newState) {
+            PlaybackState.STATE_PLAYING -> {
+                val pos = getRealTimePositionMs(ps).coerceAtLeast(0L)
+                realPosMs = pos
+                val idx = cueAt(pos)
+                if (idx in cues.indices && idx != currentCueIndex) {
+                    currentCueIndex = idx
+                }
+                val shouldPause = mode == ReadingMode.INTENSIVE || replayOnlyCurrent
+                if (shouldPause && !autoPauseIssued) {
+                    val cue = cues.getOrNull(currentCueIndex)
+                    if (cue != null) {
+                        val triggerMs = cue.endMs - 50L + offsetMs
+                        if (pos >= triggerMs) {
+                            triggerAutoPause(cue)
+                            return
+                        }
+                    }
+                }
+                publish()
+            }
+            PlaybackState.STATE_PAUSED -> {
+                if (!autoPauseIssued) {
+                    realPosMs = ps.position.coerceAtLeast(0L)
+                }
+                publish()
+            }
+            PlaybackState.STATE_BUFFERING -> publish()
+        }
     }
 
-    @Synchronized fun navigate(direction: Int): Boolean {
+    private fun triggerAutoPause(cue: SubtitleCue) {
+        if (autoPauseIssued) return
+        autoPauseIssued = true
+        replayOnlyCurrent = false
+        realPosMs = cue.endMs.coerceAtLeast(0L)
+        controller?.transportControls?.pause()
+        publish()
+    }
+
+    private fun navigate(delta: Int, replay: Boolean): Boolean {
         val c = controller ?: return false
-        if (!mutable.value.canSeek) return false
-        val pos = position()
-        val target = MediaSentenceNavigation.target(sentences, pos, direction) ?: return false
-        clearPendingSeek()
-        epoch++
-        lastAutoEnd = target - 1
-        c.transportControls.seekTo(target)
+        if (cues.isEmpty()) return false
+        val base = if (currentCueIndex in cues.indices) currentCueIndex else cueAt(realPosMs).coerceAtLeast(0)
+        val target = (base + delta).coerceIn(0, cues.lastIndex)
+        currentCueIndex = target
+        if (replay) replayOnlyCurrent = true
+        autoPauseIssued = false
+        internalPlayPending = true
+        val start = startOf(cues[target])
+        realPosMs = start
+        c.transportControls.seekTo(start)
         c.transportControls.play()
+        publish()
         return true
+    }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+
+    private fun isActiveState(state: Int): Boolean =
+        state == PlaybackState.STATE_PLAYING ||
+            state == PlaybackState.STATE_PAUSED ||
+            state == PlaybackState.STATE_BUFFERING
+
+    private fun cueAt(positionMs: Long): Int {
+        if (cues.isEmpty()) return -1
+        return CueLocator.findCueIndex(cues, positionMs - offsetMs).coerceIn(0, cues.lastIndex)
+    }
+
+    private fun startOf(cue: SubtitleCue): Long = maxOf(0L, cue.startMs + offsetMs)
+
+    private fun endSessionImmediately(reason: String) {
+        if (ended) return
+        Log.d(TAG, "ending study session immediately: $reason")
+        ended = true
+        ticksRunning = false
+        handler.removeCallbacks(ticker)
+        sessionActive = false
+        publish()
+        listener.onSessionEnded(reason)
+    }
+
+    private fun isOverlayVisible(): Boolean {
+        if (ended || !sessionActive || !isActiveState(sessionState) || cues.isEmpty()) return false
+        return when (mode) {
+            ReadingMode.INTENSIVE -> true
+            ReadingMode.SILENT -> when {
+                replayOnlyCurrent -> true
+                sessionState == PlaybackState.STATE_PAUSED -> true
+                sessionState == PlaybackState.STATE_PLAYING -> false
+                sessionState == PlaybackState.STATE_BUFFERING -> false
+                else -> true
+            }
+        }
+    }
+
+    private fun publish() {
+        mutable.value = MediaBridgeState(
+            sessionActive = sessionActive,
+            mode = mode,
+            playing = sessionState == PlaybackState.STATE_PLAYING,
+            paused = sessionState == PlaybackState.STATE_PAUSED,
+            cueIndex = if (currentCueIndex in cues.indices) currentCueIndex else -1,
+            positionMs = realPosMs,
+            overlayVisible = isOverlayVisible(),
+            replayOnlyCurrent = replayOnlyCurrent,
+            offsetMs = offsetMs
+        )
+    }
+
+    companion object {
+        private const val TAG = "IMEI"
+        private const val TICK_MS = 50L
+        private const val VERIFY_INTERVAL_MS = 500L
+
+        @JvmStatic
+        fun getRealTimePositionMs(state: PlaybackState): Long {
+            if (state.state != PlaybackState.STATE_PLAYING) return state.position.coerceAtLeast(0L)
+            val delta = SystemClock.elapsedRealtime() - state.lastPositionUpdateTime
+            if (delta <= 0L) return state.position.coerceAtLeast(0L)
+            return (state.position + (delta * state.playbackSpeed).toLong()).coerceAtLeast(0L)
+        }
     }
 }

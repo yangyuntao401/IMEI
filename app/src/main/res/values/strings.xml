@@ -1,4 +1,6 @@
 <resources>
-    <string name="youtube_caption_accessibility_name">英语精听 YouTube 字幕</string>
-    <string name="youtube_caption_accessibility_description">在开启 YouTube 字幕学习时读取 YouTube 屏幕上可见的字幕，用于双语显示和查词。</string>
+    <string name="app_name">IMEI</string>
+    <string name="notification_listener_label">IMEI · 媒体会话读取</string>
+    <string name="overlay_channel_name">悬浮精读</string>
+    <string name="download_channel_name">模型下载</string>
 </resources>
