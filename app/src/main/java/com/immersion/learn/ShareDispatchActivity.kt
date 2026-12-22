@@ -34,11 +34,11 @@ class ShareDispatchActivity : Activity() {
             ?: intent.dataString
         val videoId = YouTubeUrlParser.parseVideoId(text)
         if (videoId == null) {
-            Toast.makeText(this, "未识别到 YouTube 视频链接", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.toast_no_youtube_link, Toast.LENGTH_SHORT).show()
             return
         }
         if (!AppPermissions.allGranted(this)) {
-            Toast.makeText(this, "请先打开「IMEI」开启悬浮窗和通知使用权", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.toast_enable_permissions_first, Toast.LENGTH_LONG).show()
             return
         }
         try {
@@ -46,7 +46,7 @@ class ShareDispatchActivity : Activity() {
             AppPreferences(this).promotePendingEngine()
             OverlayCaptionService.begin(this, videoId)
         } catch (e: Exception) {
-            Toast.makeText(this, "无法启动精读服务：${e.message ?: "未知错误"}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.toast_start_service_failed, e.message ?: getString(R.string.unknown_error)), Toast.LENGTH_SHORT).show()
         }
     }
 }

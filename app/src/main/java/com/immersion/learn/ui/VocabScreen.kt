@@ -1,4 +1,6 @@
 package com.immersion.learn.ui
+import com.immersion.learn.R
+import androidx.compose.ui.res.stringResource
 
 import android.net.Uri
 import android.os.Build
@@ -83,12 +85,12 @@ fun VocabScreen(
                         // UTF-8 BOM so Excel opens Chinese definitions correctly.
                         output.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
                         output.write(csv.toByteArray(Charsets.UTF_8))
-                    } ?: error("无法打开导出文件")
+                    } ?: error(context.getString(R.string.export_open_failed))
                 }
             }.isSuccess
             Toast.makeText(
                 context,
-                if (ok) "生词本已导出" else "导出失败，请换个位置重试",
+                context.getString(if (ok) R.string.export_done else R.string.export_failed),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -117,15 +119,15 @@ fun VocabScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "共 ${words.size} 个生词",
+                text = stringResource(R.string.vocab_count, words.size),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF475569)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionChip(text = "导出 CSV") {
+                ActionChip(text = stringResource(R.string.export_csv)) {
                     if (words.isEmpty()) {
-                        Toast.makeText(context, "生词本是空的，先添加几个单词吧", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, R.string.vocab_empty_toast, Toast.LENGTH_SHORT).show()
                     } else {
                         pendingExportCsv = buildVocabCsv(words)
                         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
@@ -154,7 +156,7 @@ fun VocabScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "暂无匹配的生词记录",
+                    text = stringResource(R.string.vocab_no_match),
                     fontSize = 12.sp,
                     color = Color(0xFF94A3B8)
                 )
@@ -180,7 +182,7 @@ fun VocabScreen(
                                 runCatching {
                                     withContext(Dispatchers.IO) { dao.delete(entry.word) }
                                 }
-                                Toast.makeText(context, "已移除生词", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, R.string.vocab_removed, Toast.LENGTH_SHORT).show()
                             }
                         }
                     )
@@ -275,7 +277,7 @@ private fun SearchField(
                 ) {
                     if (value.isEmpty()) {
                         Text(
-                            text = "搜索英文、音标、释义或例句…",
+                            text = stringResource(R.string.vocab_search_hint),
                             fontSize = 12.sp,
                             color = Color(0xFF94A3B8),
                             maxLines = 1
@@ -311,13 +313,13 @@ private fun BlurModeCard(
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
             Text(
-                text = "遮挡释义复习模式",
+                text = stringResource(R.string.vocab_mask_title),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF1E293B)
             )
             Text(
-                text = "开启后模糊中文，点击单卡临时揭晓",
+                text = stringResource(R.string.vocab_mask_desc),
                 fontSize = 10.sp,
                 color = Color(0xFF64748B),
                 modifier = Modifier.padding(top = 2.dp)

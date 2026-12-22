@@ -60,7 +60,7 @@ class LocalDictionary(private val context: Context) {
             temp.outputStream().use { output -> input.copyTo(output) }
         }
         if (file.exists()) file.delete()
-        check(temp.renameTo(file)) { "无法保存词典数据库" }
+        check(temp.renameTo(file)) { "Could not save dictionary database" }
         return file
     }
 

@@ -22,6 +22,8 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import com.immersion.learn.StudyLanguage
+import com.immersion.learn.data.DictionaryPack
 import com.immersion.learn.data.LocalDictionary
 import com.immersion.learn.data.StudyDatabase
 import com.immersion.learn.data.VocabularyEntry
@@ -167,13 +169,13 @@ class OverlayCaptionService : Service() {
             anchorMs = pos
             anchorKnown = true
             if (anchorMs > MID_ANCHOR_THRESHOLD_MS) {
-                updateCapsule("定位 ${formatMmSs(anchorMs)} · 优先加载当前句…", 0.28f)
+                updateCapsule(getString(R.string.capsule_locating_priority, formatMmSs(anchorMs)), 0.28f)
                 if (st == PlaybackState.STATE_PLAYING) {
                     controller.transportControls.pause()
                     pausedForMidShare = true
                 }
             } else {
-                updateCapsule("流式解析前 2 句…", 0.28f)
+                updateCapsule(getString(R.string.capsule_streaming_first), 0.28f)
             }
         }
 
@@ -242,7 +244,7 @@ class OverlayCaptionService : Service() {
 
     private fun ensureForeground() {
         if (foregroundStarted) return
-        val notification = buildNotification("准备就绪")
+        val notification = buildNotification(getString(R.string.notif_ready))
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
@@ -283,7 +285,7 @@ class OverlayCaptionService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(pi)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "结束精读", stopPi)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.end_session), stopPi)
             .build()
     }
 
@@ -306,9 +308,9 @@ class OverlayCaptionService : Service() {
         observeTranslationCache()
         refreshOverlayModels()
 
-        updateNotification("正在解析字幕…")
+        updateNotification(getString(R.string.notif_parsing_subtitles))
         ensureCapsuleAttached()
-        updateCapsule("正在定位视频进度…", 0.12f)
+        updateCapsule(getString(R.string.capsule_locating_video), 0.12f)
 
         // 先挂一个轻量 MediaSession 探针，中段分享立即读锚点并暂停视频，避免解析期间错过句子。
         val tracker = MediaSessionTracker(this, anchorListener)
@@ -317,23 +319,23 @@ class OverlayCaptionService : Service() {
 
         sessionJob = scope.launch {
             try {
-                val extracted = YouTubeSubtitleExtractor.extract(videoId)
+                val extracted = YouTubeSubtitleExtractor.extract(this@OverlayCaptionService, videoId, prefs.sourceLanguage)
                 track = extracted
                 val cues = extracted.cues
-                if (cues.isEmpty()) throw IllegalStateException("未解析到可用字幕")
+                if (cues.isEmpty()) throw IllegalStateException(getString(R.string.error_no_usable_subtitles))
                 val idx = resolveAnchorIndex(cues)
                 val anchorNext = (idx + 1).coerceAtMost(cues.lastIndex)
                 currentCueIndex = idx
                 loadedCueCount = 0
                 updateCapsule(
                     if (anchorKnown && anchorMs > MID_ANCHOR_THRESHOLD_MS) {
-                        "定位 ${formatMmSs(anchorMs)} · 优先翻译当前句…"
+                        getString(R.string.capsule_locating_translate, formatMmSs(anchorMs))
                     } else {
-                        "流式解析前 2 句…"
+                        getString(R.string.capsule_streaming_first)
                     },
                     0.55f
                 )
-                updateNotification("已解析字幕 · 优先翻译当前句…")
+                updateNotification(getString(R.string.notif_parsed_translating))
 
                 val m = manager ?: return@launch
                 m.startPrefetch(activeEngine, cues, idx)
@@ -352,9 +354,9 @@ class OverlayCaptionService : Service() {
                 loadedCueCount = cached
                 updateCapsule(
                     if (anchorKnown && anchorMs > MID_ANCHOR_THRESHOLD_MS) {
-                        "已就绪 ${cached.coerceAtLeast(1)}/${cues.size} 句 · 正在同步进度"
+                        getString(R.string.status_ready_syncing, cached.coerceAtLeast(1), cues.size)
                     } else {
-                        "已热加载 ${cached.coerceAtLeast(1)} 句，即将开始…"
+                        getString(R.string.status_preloaded, cached.coerceAtLeast(1))
                     },
                     0.94f
                 )
@@ -373,7 +375,7 @@ class OverlayCaptionService : Service() {
                 if (probe === tracker) probe = null
                 Toast.makeText(
                     applicationContext,
-                    "字幕解析失败：${t.message ?: "未知错误"}",
+                    getString(R.string.error_subtitle_parse_failed, t.message ?: getString(R.string.unknown_error)),
                     Toast.LENGTH_LONG
                 ).show()
                 teardownSession()
@@ -426,7 +428,7 @@ class OverlayCaptionService : Service() {
             m.startPrefetch(activeEngine, t.cues, anchorIdx)
             if (currentTranslation == null) requestTranslation(anchorIdx)
         }
-        updateNotification("精读：${t.title}")
+        updateNotification(getString(R.string.notif_studying, t.title))
     }
 
     private fun handleSessionEnded(reason: String) {
@@ -521,9 +523,9 @@ class OverlayCaptionService : Service() {
         if (!capsuleAttached) return
         val shown = count.coerceAtLeast(1)
         val text = if (anchorKnown && anchorMs > MID_ANCHOR_THRESHOLD_MS) {
-            "已就绪 $shown/$total 句 · 正在同步进度"
+            getString(R.string.status_ready_syncing, shown, total)
         } else {
-            "已热加载 $shown 句，即将开始…"
+            getString(R.string.status_preloaded, shown)
         }
         val progress = (0.55f + 0.35f * (shown.toFloat() / total.coerceAtLeast(1))).coerceAtMost(0.9f)
         updateCapsule(text, progress)
@@ -635,7 +637,7 @@ class OverlayCaptionService : Service() {
         override fun onToggleMode() {
             val next = if (prefs.mode == ReadingMode.INTENSIVE) ReadingMode.SILENT else ReadingMode.INTENSIVE
             prefs.mode = next
-            Toast.makeText(applicationContext, "已切换到：${next.label}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(applicationContext, getString(R.string.toast_mode_switched, getString(next.labelRes)), Toast.LENGTH_SHORT).show()
         }
 
         override fun onToggleZh() {
@@ -681,9 +683,9 @@ class OverlayCaptionService : Service() {
             refreshOverlayModels()
             renderOverlay()
             val msg = if (nextPending != null) {
-                "下次分享后切换为 ${engine.shortLabel}"
+                getString(R.string.toast_engine_next_share, engine.shortLabel)
             } else {
-                "保持使用 ${engine.shortLabel}"
+                getString(R.string.toast_engine_keep, engine.shortLabel)
             }
             Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
         }
@@ -1033,9 +1035,9 @@ class OverlayCaptionService : Service() {
                     dictView?.markSaved()
                     savedWords = savedWords + wordKey
                     renderOverlay()
-                    Toast.makeText(applicationContext, "已收藏「$wordKey」", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(applicationContext, getString(R.string.toast_word_saved, wordKey), Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(applicationContext, "收藏失败，请重试", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(applicationContext, R.string.toast_save_failed, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1051,7 +1053,33 @@ class OverlayCaptionService : Service() {
         dictView?.showLoading(word)
         lookupJob?.cancel()
         lookupJob = scope.launch {
-            val data = runCatching { dictionary.lookup(word) }.getOrNull()
+            val source = prefs.sourceLanguage
+            val target = prefs.targetLanguage
+            val isEnZh = source == StudyLanguage.ENGLISH &&
+                target == StudyLanguage.CHINESE
+            // 查词顺序：已下载词典包 → 英译中内置 ECDICT → 翻译引擎结合整句兜底。
+            val packData = runCatching {
+                DictionaryPack.lookup(this@OverlayCaptionService, source, target, word)
+            }.getOrNull()
+            val data = packData ?: if (isEnZh) {
+                runCatching { dictionary.lookup(word) }.getOrNull()
+            } else {
+                val sentence = track?.cues?.getOrNull(currentCueIndex)?.enText.orEmpty()
+                val translated = manager?.let { tm ->
+                    runCatching {
+                        tm.request(tm.activeEngine(), sentence, word, null).await()
+                    }.getOrNull()
+                }
+                translated?.takeIf { it.isNotBlank() }?.let {
+                    DictionaryWord(
+                        word = word,
+                        phonetic = "",
+                        partOfSpeech = "",
+                        definition = it,
+                        english = ""
+                    )
+                }
+            }
             if (lookupWord != word) return@launch
             lookupData = data
             val saved = data != null && (

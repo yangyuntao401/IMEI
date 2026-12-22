@@ -38,9 +38,9 @@ class TranslationManager(
 ) {
     private val appContext = context.applicationContext
     private val engines: Map<EngineType, TranslationEngine> = mapOf(
-        EngineType.ML_KIT to MlKitEngine(appContext),
-        EngineType.QWEN_05B to MnnEngine(appContext, EngineType.QWEN_05B),
-        EngineType.QWEN_15B to MnnEngine(appContext, EngineType.QWEN_15B)
+        EngineType.ML_KIT to MlKitEngine(appContext, prefs),
+        EngineType.QWEN_05B to MnnEngine(appContext, EngineType.QWEN_05B, prefs),
+        EngineType.QWEN_15B to MnnEngine(appContext, EngineType.QWEN_15B, prefs)
     )
     private val cache = LruCache<String, String>(CACHE_SIZE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -302,7 +302,7 @@ class TranslationManager(
     }
 
     private fun cacheKey(engine: EngineType, prev: String?, current: String, next: String?): String =
-        "${engine.storageKey}\u0001${prev.orEmpty()}\u0001${current.trim()}\u0001${next.orEmpty()}"
+        "${prefs.sourceLanguage.code}>${prefs.targetLanguage.code}|${engine.storageKey}|${prev.orEmpty()}|${current}|${next.orEmpty()}"
 
     private fun taskKey(engine: EngineType, cues: List<SubtitleCue>, index: Int): String =
         "${engine.storageKey}#${System.identityHashCode(cues)}#$index"

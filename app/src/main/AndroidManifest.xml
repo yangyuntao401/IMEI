@@ -66,7 +66,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="YouTube 悬浮精读字幕与逐句精听" />
+                android:value="YouTube floating study captions and sentence-by-sentence listening" />
         </service>
     </application>
 </manifest>

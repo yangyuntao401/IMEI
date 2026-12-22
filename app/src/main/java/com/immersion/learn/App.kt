@@ -28,7 +28,7 @@ class App : Application() {
             getString(R.string.overlay_channel_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "悬浮精读会话状态"
+            description = getString(R.string.overlay_channel_desc)
             setShowBadge(false)
         }
         val download = NotificationChannel(
@@ -36,7 +36,7 @@ class App : Application() {
             getString(R.string.download_channel_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "本地翻译模型下载进度"
+            description = getString(R.string.download_channel_desc)
             setShowBadge(false)
         }
         nm.createNotificationChannel(overlay)
@@ -61,7 +61,7 @@ class App : Application() {
                             word = "context",
                             phonetic = "ˈkɒntekst",
                             partOfSpeech = "n.",
-                            definition = "上下文；语境；背景",
+                            definition = getString(R.string.seed_def_context),
                             example = "",
                             sourceSentence = exampleContext,
                             createdAt = now + 4
@@ -72,7 +72,7 @@ class App : Application() {
                             word = "subtle",
                             phonetic = "ˈsʌtl",
                             partOfSpeech = "adj.",
-                            definition = "微妙的；细腻的；难以察觉的",
+                            definition = getString(R.string.seed_def_subtle),
                             example = "",
                             sourceSentence = exampleContext,
                             createdAt = now + 3
@@ -83,7 +83,7 @@ class App : Application() {
                             word = "effortless",
                             phonetic = "ˈefətləs",
                             partOfSpeech = "adj.",
-                            definition = "毫不费力的；轻松自然的",
+                            definition = getString(R.string.seed_def_effortless),
                             example = "",
                             sourceSentence = exampleHabit,
                             createdAt = now + 2
@@ -94,7 +94,7 @@ class App : Application() {
                             word = "immersion",
                             phonetic = "ɪˈmɜːʃn",
                             partOfSpeech = "n.",
-                            definition = "沉浸；浸入式学习",
+                            definition = getString(R.string.seed_def_immersion),
                             example = "",
                             sourceSentence = exampleHabit,
                             createdAt = now + 1

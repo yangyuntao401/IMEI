@@ -1,4 +1,6 @@
 package com.immersion.learn.ui
+import com.immersion.learn.R
+import androidx.compose.ui.res.stringResource
 
 import android.content.Context
 import android.widget.Toast
@@ -56,7 +58,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.work.WorkInfo
 import com.immersion.learn.AppPreferences
 import com.immersion.learn.CacheCleaner
+import com.immersion.learn.data.DictionaryPack
 import com.immersion.learn.EngineType
+import com.immersion.learn.StudyLanguage
 import com.immersion.learn.download.ModelCatalog
 import com.immersion.learn.download.ModelDownloadManager
 import java.util.Locale
@@ -75,6 +79,8 @@ fun ModelScreen() {
         mutableStateOf(initialActiveEngine(context, prefs))
     }
     var offsetMs by remember { mutableStateOf(prefs.offsetMs) }
+    var sourceLang by remember { mutableStateOf(prefs.sourceLanguage) }
+    var targetLang by remember { mutableStateOf(prefs.targetLanguage) }
     var refreshTick by remember { mutableIntStateOf(0) }
 
     val infos05 by remember {
@@ -114,14 +120,14 @@ fun ModelScreen() {
     var prevReady05 by remember { mutableStateOf(ready05) }
     LaunchedEffect(ready05) {
         if (ready05 && !prevReady05) {
-            Toast.makeText(context, "${EngineType.QWEN_05B.shortLabel} 已就绪", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_model_ready, EngineType.QWEN_05B.shortLabel), Toast.LENGTH_SHORT).show()
         }
         prevReady05 = ready05
     }
     var prevReady15 by remember { mutableStateOf(ready15) }
     LaunchedEffect(ready15) {
         if (ready15 && !prevReady15) {
-            Toast.makeText(context, "${EngineType.QWEN_15B.shortLabel} 已就绪", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_model_ready, EngineType.QWEN_15B.shortLabel), Toast.LENGTH_SHORT).show()
         }
         prevReady15 = ready15
     }
@@ -129,7 +135,7 @@ fun ModelScreen() {
     fun selectEngine(type: EngineType) {
         prefs.activeEngine = type
         selectedEngine = type
-        Toast.makeText(context, "已启用 ${type.shortLabel}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.toast_engine_enabled, type.shortLabel), Toast.LENGTH_SHORT).show()
     }
 
     fun deleteModel(type: EngineType) {
@@ -138,7 +144,7 @@ fun ModelScreen() {
         if (prefs.pendingEngine == type) prefs.pendingEngine = null
         if (selectedEngine == type) selectedEngine = EngineType.ML_KIT
         refreshTick++
-        Toast.makeText(context, "已释放 ${type.sizeLabel}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.toast_space_freed, type.sizeLabel), Toast.LENGTH_SHORT).show()
     }
 
     Column(
@@ -148,20 +154,32 @@ fun ModelScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        LanguageCard(
+            source = sourceLang,
+            target = targetLang,
+            onSourceChange = { sourceLang = it; prefs.sourceLanguage = it },
+            onTargetChange = { targetLang = it; prefs.targetLanguage = it },
+            onSwap = {
+                val old = sourceLang
+                sourceLang = targetLang; prefs.sourceLanguage = targetLang
+                targetLang = old; prefs.targetLanguage = old
+            }
+        )
+
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "三档本地翻译引擎",
+                text = stringResource(R.string.models_header),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp,
                 color = Color(0xFF64748B)
             )
             Text(
-                text = "ModelScope 断点续传",
+                text = stringResource(R.string.models_resume_note),
                 fontSize = 10.sp,
                 color = Color(0xFF94A3B8)
             )
@@ -210,6 +228,206 @@ fun ModelScreen() {
         )
         StorageCard(refreshTick = refreshTick, onCleaned = { refreshTick++ })
         Spacer(modifier = Modifier.height(4.dp))
+    }
+}
+
+
+@Composable
+private fun LanguageCard(
+    source: StudyLanguage,
+    target: StudyLanguage,
+    onSourceChange: (StudyLanguage) -> Unit,
+    onTargetChange: (StudyLanguage) -> Unit,
+    onSwap: () -> Unit
+) {
+    var pickingSource by remember { mutableStateOf<Boolean?>(null) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, Color(0xCCE2E8F0), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(stringResource(R.string.language_card_title), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+        Text(
+            stringResource(R.string.language_card_desc),
+            fontSize = 12.sp, color = Color(0xFF64748B)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            LanguageChip(source, Modifier.weight(1f)) { pickingSource = true }
+            Text(
+                "⇄",
+                fontSize = 20.sp,
+                color = Color(0xFF4F46E5),
+                modifier = Modifier.clickable { onSwap() }.padding(6.dp)
+            )
+            LanguageChip(target, Modifier.weight(1f)) { pickingSource = false }
+        }
+        DictionaryPackRow(source = source, target = target)
+    }
+    pickingSource?.let { isSource ->
+        AlertDialog(
+            onDismissRequest = { pickingSource = null },
+            title = { Text(stringResource(if (isSource) R.string.choose_source_language else R.string.choose_target_language)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    StudyLanguage.entries.forEach { lang ->
+                        val selected = lang == if (isSource) source else target
+                        Text(
+                            text = "${lang.zhName} · ${lang.nativeName}",
+                            fontSize = 15.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selected) Color(0xFF4F46E5) else Color(0xFF0F172A),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) Color(0xFFE0E7FF) else Color.Transparent)
+                                .clickable {
+                                    if (isSource) onSourceChange(lang) else onTargetChange(lang)
+                                    pickingSource = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { pickingSource = null }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
+    }
+}
+
+
+@Composable
+private fun DictionaryPackRow(source: StudyLanguage, target: StudyLanguage) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val isBuiltin = source == StudyLanguage.ENGLISH && target == StudyLanguage.CHINESE
+    var refreshTick by remember(source, target) { mutableIntStateOf(0) }
+    var downloading by remember(source, target) { mutableStateOf(false) }
+    var progressPercent by remember(source, target) { mutableIntStateOf(0) }
+    val ready = remember(source, target, refreshTick) {
+        DictionaryPack.isReady(context, source, target)
+    }
+    val sizeBytes = remember(source, target, refreshTick) {
+        DictionaryPack.sizeBytes(context, source, target)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFF8FAFC))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.dict_pack_title) +
+                    " · ${source.nativeName} → ${target.nativeName}",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0F172A)
+            )
+            Text(
+                text = when {
+                    isBuiltin -> stringResource(R.string.dict_pack_builtin)
+                    downloading -> stringResource(
+                        R.string.dict_pack_downloading, progressPercent
+                    )
+                    ready -> stringResource(
+                        R.string.dict_pack_downloaded,
+                        ModelCatalog.formatBytes(sizeBytes)
+                    )
+                    else -> stringResource(R.string.dict_pack_not_downloaded)
+                },
+                fontSize = 11.sp,
+                color = Color(0xFF64748B)
+            )
+        }
+        if (!isBuiltin && ready && !downloading) {
+            TextButton(onClick = {
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        DictionaryPack.delete(context, source, target)
+                    }
+                    refreshTick++
+                    Toast.makeText(
+                        context, R.string.dict_pack_deleted, Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }) { Text(stringResource(R.string.dict_pack_delete)) }
+        }
+        if (!isBuiltin && !ready) {
+            TextButton(
+                enabled = !downloading,
+                onClick = {
+                    downloading = true
+                    progressPercent = 0
+                    scope.launch {
+                        val result = runCatching {
+                            DictionaryPack.download(context, source, target) { done, total ->
+                                if (total > 0) {
+                                    progressPercent =
+                                        (done * 100 / total).toInt().coerceIn(0, 100)
+                                }
+                            }
+                        }
+                        downloading = false
+                        refreshTick++
+                        if (result.isSuccess) {
+                            Toast.makeText(
+                                context, R.string.dict_pack_ready, Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    R.string.dict_pack_failed,
+                                    result.exceptionOrNull()?.message ?: "error"
+                                ),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            ) {
+                Text(
+                    if (downloading) {
+                        stringResource(R.string.dict_pack_downloading, progressPercent)
+                    } else {
+                        stringResource(R.string.dict_pack_download)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageChip(lang: StudyLanguage, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFEEF2FF))
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(lang.zhName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF312E81))
+        Text(lang.nativeName, fontSize = 11.sp, color = Color(0xFF6366F1))
     }
 }
 
@@ -297,7 +515,7 @@ private fun ModelCard(
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "生效中",
+                                    text = stringResource(R.string.engine_active),
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF4338CA),
@@ -307,7 +525,7 @@ private fun ModelCard(
                         }
                     }
                     Text(
-                        text = "${type.label} · ${type.sizeLabel}",
+                        text = "${stringResource(type.labelRes)} · ${type.sizeLabel}",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF4F46E5),
@@ -322,7 +540,7 @@ private fun ModelCard(
             }
 
             Text(
-                text = type.description,
+                text = stringResource(type.descriptionRes),
                 fontSize = 11.sp,
                 color = Color(0xFF64748B),
                 lineHeight = 17.sp,
@@ -339,7 +557,7 @@ private fun ModelCard(
                     ) {
                         if (!selected) {
                             ActionButton(
-                                text = "切换使用",
+                                text = stringResource(R.string.engine_switch),
                                 modifier = Modifier.weight(1f),
                                 heightDp = 30,
                                 background = Color(0xFFEEF2FF),
@@ -350,7 +568,7 @@ private fun ModelCard(
                             )
                         }
                         ActionButton(
-                            text = "删除释放",
+                            text = stringResource(R.string.engine_delete_free),
                             modifier = Modifier,
                             heightDp = 30,
                             background = Color(0xFFF1F5F9),
@@ -380,7 +598,7 @@ private fun ModelCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "下载中 $speedText",
+                        text = stringResource(R.string.engine_downloading_speed, speedText),
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
@@ -402,7 +620,7 @@ private fun ModelCard(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 ActionButton(
-                    text = "暂停（支持断点续传）",
+                    text = stringResource(R.string.engine_pause_resume),
                     modifier = Modifier.fillMaxWidth(),
                     heightDp = 28,
                     background = Color(0xFFF1F5F9),
@@ -424,7 +642,7 @@ private fun ModelCard(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 ActionButton(
-                    text = "继续下载 ($percent%)",
+                    text = stringResource(R.string.engine_continue_download, percent),
                     modifier = Modifier.fillMaxWidth(),
                     heightDp = 30,
                     background = Color(0xFFF59E0B),
@@ -436,7 +654,7 @@ private fun ModelCard(
             } else {
                 Spacer(modifier = Modifier.height(10.dp))
                 ActionButton(
-                    text = "在线下载 (${type.sizeLabel})",
+                    text = stringResource(R.string.engine_download_online, type.sizeLabel),
                     modifier = Modifier.fillMaxWidth(),
                     heightDp = 30,
                     background = Color(0xFF4F46E5),
@@ -555,7 +773,7 @@ private fun StorageCard(refreshTick: Int, onCleaned: () -> Unit) {
             onCleaned()
             Toast.makeText(
                 context,
-                if (freed > 0L) "$label，已释放 ${ModelCatalog.formatBytes(freed)}" else "$label，没有可清理的内容",
+                if (freed > 0L) context.getString(R.string.clean_result_freed, label, ModelCatalog.formatBytes(freed)) else context.getString(R.string.clean_result_nothing, label),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -576,13 +794,13 @@ private fun StorageCard(refreshTick: Int, onCleaned: () -> Unit) {
             .padding(16.dp)
     ) {
         Text(
-            text = "存储与缓存清理",
+            text = stringResource(R.string.storage_title),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = Color(0xFF0F172A)
         )
         Text(
-            text = "清理缓存不会删除生词本、设置和已下载的翻译模型",
+            text = stringResource(R.string.storage_desc),
             fontSize = 10.sp,
             color = Color(0xFF64748B),
             modifier = Modifier.padding(top = 2.dp)
@@ -590,44 +808,44 @@ private fun StorageCard(refreshTick: Int, onCleaned: () -> Unit) {
         Spacer(modifier = Modifier.height(10.dp))
         val current = stats
         if (current == null) {
-            Text(text = "正在统计…", fontSize = 11.sp, color = Color(0xFF94A3B8))
+            Text(text = stringResource(R.string.storage_calculating), fontSize = 11.sp, color = Color(0xFF94A3B8))
         } else {
-            StorageRow("临时缓存", current.cacheBytes)
-            StorageRow("未完成下载", current.partialDownloadBytes)
-            StorageRow("离线词典缓存", current.dictionaryBytes)
-            StorageRow("已下载模型（不随缓存清理）", current.modelBytes)
+            StorageRow(stringResource(R.string.storage_temp_cache), current.cacheBytes)
+            StorageRow(stringResource(R.string.storage_partial_downloads), current.partialDownloadBytes)
+            StorageRow(stringResource(R.string.storage_dict_cache), current.dictionaryBytes)
+            StorageRow(stringResource(R.string.storage_dict_packs), current.dictionaryPackBytes)
+            StorageRow(stringResource(R.string.storage_downloaded_models), current.modelBytes)
         }
         Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StorageButton(text = "清理缓存", primary = false) {
-                clean({ CacheCleaner.clearTransientCache(context) }, "缓存已清理")
+            StorageButton(text = stringResource(R.string.clean_cache), primary = false) {
+                clean({ CacheCleaner.clearTransientCache(context) }, context.getString(R.string.cache_cleaned))
             }
-            StorageButton(text = "清理未完成下载", primary = false) {
-                clean({ CacheCleaner.clearPartialDownloads(context) }, "未完成下载已清理")
+            StorageButton(text = stringResource(R.string.clean_partial), primary = false) {
+                clean({ CacheCleaner.clearPartialDownloads(context) }, context.getString(R.string.partial_cleaned))
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        StorageButton(text = "清理全部缓存", primary = true) { showConfirm = true }
+        StorageButton(text = stringResource(R.string.clean_all_cache), primary = true) { showConfirm = true }
     }
 
     if (showConfirm) {
         AlertDialog(
             onDismissRequest = { showConfirm = false },
-            title = { Text("清理全部缓存？", fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.clean_all_title), fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "会清理临时缓存、未完成的模型下载和离线词典缓存。" +
-                        "生词本、设置和已下载完成的翻译模型不会被删除；词典下次查词时会自动重新生成。"
+stringResource(R.string.clean_all_desc)
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     showConfirm = false
-                    clean({ CacheCleaner.clearAllCaches(context) }, "全部缓存已清理")
-                }) { Text("清理") }
+                    clean({ CacheCleaner.clearAllCaches(context) }, context.getString(R.string.all_cache_cleaned))
+                }) { Text(stringResource(R.string.clean)) }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirm = false }) { Text("取消") }
+                TextButton(onClick = { showConfirm = false }) { Text(stringResource(R.string.cancel)) }
             }
         )
     }
@@ -696,13 +914,13 @@ private fun OffsetCard(
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
-                    text = "时间轴偏移微调",
+                    text = stringResource(R.string.offset_title),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF0F172A)
                 )
                 Text(
-                    text = "实时作用于断句暂停与重听定位",
+                    text = stringResource(R.string.offset_desc),
                     fontSize = 10.sp,
                     color = Color(0xFF64748B),
                     modifier = Modifier.padding(top = 2.dp)
@@ -746,7 +964,7 @@ private fun OffsetCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "-300ms (提前)",
+                text = stringResource(R.string.offset_earlier),
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 color = Color(0xFF94A3B8)
@@ -758,7 +976,7 @@ private fun OffsetCard(
                 color = Color(0xFF94A3B8)
             )
             Text(
-                text = "+300ms (延后)",
+                text = stringResource(R.string.offset_later),
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 color = Color(0xFF94A3B8)

@@ -1,6 +1,7 @@
 package com.immersion.learn
 
 import android.content.Context
+import com.immersion.learn.data.DictionaryPack
 import com.immersion.learn.download.ModelDownloadManager
 import java.io.File
 
@@ -11,6 +12,9 @@ import java.io.File
  * - Cache / temporary files can be deleted at any time.
  * - Downloaded translation models are user data: they are only deleted from
  *   their own model card, never by "clear cache".
+ * - Downloaded dictionary packs (filesDir/dictionaries/*.db) are likewise
+ *   user data: counted in stats, never deleted by "clear cache"; only their
+ *   unfinished .tmp downloads count as partial downloads.
  * - The vocabulary database and preferences are never touched here.
  */
 object CacheCleaner {
@@ -18,6 +22,7 @@ object CacheCleaner {
         val cacheBytes: Long,
         val partialDownloadBytes: Long,
         val dictionaryBytes: Long,
+        val dictionaryPackBytes: Long,
         val modelBytes: Long
     ) {
         val clearableBytes: Long
@@ -30,9 +35,11 @@ object CacheCleaner {
         return Stats(
             cacheBytes = sizeOf(app.cacheDir) + sizeOf(app.externalCacheDir) +
                 rootTempBytes(app.filesDir),
-            partialDownloadBytes = partialDownloadBytes(modelsDir),
+            partialDownloadBytes = partialDownloadBytes(modelsDir) +
+                DictionaryPack.partialBytes(app),
             dictionaryBytes = sizeOf(File(app.filesDir, "dictionary-ecdict-v1.db")) +
                 sizeOf(File(app.filesDir, "dictionary-ecdict-v1.tmp")),
+            dictionaryPackBytes = DictionaryPack.totalBytes(app),
             modelBytes = sizeOf(modelsDir) - partialDownloadBytes(modelsDir)
         )
     }
@@ -64,6 +71,12 @@ object CacheCleaner {
             .forEach { ModelDownloadManager.cancel(app, it) }
         val modelsDir = File(app.filesDir, "models")
         var freed = 0L
+        DictionaryPack.packDir(app).listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".tmp", ignoreCase = true) }
+            ?.forEach { file ->
+                val size = file.length()
+                if (file.delete()) freed += size
+            }
         modelsDir.walkTopDown()
             .filter { it.isFile && it.name.endsWith(".tmp", ignoreCase = true) }
             .forEach { file ->
@@ -87,7 +100,7 @@ object CacheCleaner {
         return freed
     }
 
-    /** All clearable cache. Never deletes vocabulary, preferences or models. */
+    /** All clearable cache. Never deletes vocabulary, preferences, models or dictionary packs. */
     fun clearAllCaches(context: Context): Long =
         clearTransientCache(context) +
             clearPartialDownloads(context) +

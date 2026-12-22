@@ -199,7 +199,7 @@ class FloatingOverlayView(
             setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.WHITE)
             includeFontPadding = false
-            text = "逐句精听"
+            text = context.getString(R.string.mode_intensive)
         }
         modePill.addView(dot)
         modePill.addView(modeLabel)
@@ -224,7 +224,7 @@ class FloatingOverlayView(
             gravity = Gravity.CENTER
             background = rounded(Color.argb(38, 220, 38, 38), 999f, context)
             text = "×"
-            contentDescription = "结束精读"
+            contentDescription = context.getString(R.string.end_session)
             includeFontPadding = false
             isClickable = true
             layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply { marginStart = dp(5f) }
@@ -317,7 +317,7 @@ class FloatingOverlayView(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor("#CBD5E1"))
-            text = "背景透明度"
+            text = context.getString(R.string.bg_opacity)
             layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         })
         opacityValue = TextView(context).apply {
@@ -365,13 +365,13 @@ class FloatingOverlayView(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(Typeface.DEFAULT_BOLD)
             setTextColor(Color.parseColor("#CBD5E1"))
-            text = "翻译模型"
+            text = context.getString(R.string.translation_model)
             layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         })
         modelHeader.addView(TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             setTextColor(Color.parseColor("#FCD34D"))
-            text = "下次分享后生效"
+            text = context.getString(R.string.effective_next_share)
         })
         settingsPanel.addView(modelHeader)
 
@@ -396,9 +396,9 @@ class FloatingOverlayView(
             }
             layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
-        controls.addView(makeControlButton("上一句", 1f, false) { callbacks.onPrevious() })
-        controls.addView(makeControlButton("↻ 重听本句", 1.15f, true) { callbacks.onReplay() })
-        controls.addView(makeControlButton("下一句", 1f, false) { callbacks.onNext() })
+        controls.addView(makeControlButton(context.getString(R.string.prev_sentence), 1f, false) { callbacks.onPrevious() })
+        controls.addView(makeControlButton(context.getString(R.string.replay_sentence), 1.15f, true) { callbacks.onReplay() })
+        controls.addView(makeControlButton(context.getString(R.string.next_sentence), 1f, false) { callbacks.onNext() })
         column.addView(controls)
 
         resizeHandle = ResizeHandleView(context)
@@ -484,9 +484,9 @@ class FloatingOverlayView(
         val countStr = if (state.cueIndex >= 0) "${state.cueIndex + 1}/$total" else "0/$total"
         if (counterText.text?.toString() != countStr) counterText.text = countStr
 
-        val modeText = if (state.mode == ReadingMode.INTENSIVE) "逐句精听" else "静默伴读"
+        val modeText = context.getString(state.mode.labelRes)
         if (modeLabel.text?.toString() != modeText) modeLabel.text = modeText
-        val zhLabel = if (state.showZh) "译文开" else "译文关"
+        val zhLabel = context.getString(if (state.showZh) R.string.translation_on else R.string.translation_off)
         if (zhButton.text?.toString() != zhLabel) zhButton.text = zhLabel
 
         progressView.setFraction(state.progress)
@@ -502,7 +502,7 @@ class FloatingOverlayView(
         val trans = when {
             !state.showZh -> ""
             !state.translation.isNullOrBlank() -> state.translation.trim()
-            state.translationLoading -> "翻译中…"
+            state.translationLoading -> context.getString(R.string.translating)
             else -> ""
         }
         if (trans.isEmpty()) {
@@ -522,7 +522,7 @@ class FloatingOverlayView(
     private fun rebuildModels(models: List<OverlayModelOption>) {
         modelsRow.removeAllViews()
         for (option in models) {
-            val label = if (option.ready) option.engine.shortLabel else "${option.engine.shortLabel}\n未下载"
+            val label = if (option.ready) option.engine.shortLabel else context.getString(R.string.not_downloaded_suffix, option.engine.shortLabel)
             val tv = TextView(context).apply {
                 text = label
                 gravity = Gravity.CENTER

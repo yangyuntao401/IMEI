@@ -1,17 +1,21 @@
 # IMEI
 
-IMEI is an Android English intensive-listening app. Share a YouTube video to
-IMEI and study it sentence by sentence with a floating caption window:
-English captions with Chinese translation, tap any word for an offline
-dictionary lookup, save words to your vocabulary book, and optionally
-download on-device translation models (ML Kit / Qwen2.5 via MNN).
+IMEI is an Android multilingual intensive-listening app. Share a YouTube
+video to IMEI and study it sentence by sentence with a floating caption
+window: captions in your study language with translation into your native
+language (16 languages, freely switchable), tap any word for a dictionary
+lookup, save words to your vocabulary book, and optionally download
+on-device translation models (ML Kit / Qwen2.5 via MNN) and per-language-pair
+dictionary packs. The UI follows your system language.
 
 ## Features
 
 - Sentence-by-sentence listening: auto-pause at sentence end, previous /
   replay / next controls in the floating window
 - Silent companion mode: captions appear when you pause
-- Tap-to-look-up offline dictionary (ECDICT) with vocabulary book,
+- Tap-to-look-up dictionary: built-in ECDICT for English→Chinese,
+  downloadable Wiktionary dictionary packs for other language pairs,
+  translation-engine fallback; vocabulary book,
   masked-definition review, and CSV export
 - On-device translation: ML Kit built in, optional Qwen2.5-0.5B / 1.5B
   models downloaded on demand

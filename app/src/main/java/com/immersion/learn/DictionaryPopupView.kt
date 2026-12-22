@@ -134,7 +134,7 @@ class DictionaryPopupView(
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
         footer.addView(TextView(context).apply {
-            text = "ECDICT 离线词典 · dictionary.db"
+            text = context.getString(R.string.dict_source)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
             setTextColor(Color.parseColor("#94A3B8"))
             includeFontPadding = false
@@ -160,7 +160,7 @@ class DictionaryPopupView(
         phoneticText.visibility = GONE
         posChip.visibility = GONE
         meaningText.setTextColor(Color.parseColor("#64748B"))
-        meaningText.text = "正在查询离线词典…"
+        meaningText.text = context.getString(R.string.dict_searching)
         saveButton.visibility = GONE
         saveEnabled = false
     }
@@ -171,7 +171,7 @@ class DictionaryPopupView(
             phoneticText.visibility = GONE
             posChip.visibility = GONE
             meaningText.setTextColor(Color.parseColor("#94A3B8"))
-            meaningText.text = "未在离线词典中找到该词"
+            meaningText.text = context.getString(R.string.dict_not_found)
             saveButton.visibility = GONE
             saveEnabled = false
             return
@@ -192,7 +192,7 @@ class DictionaryPopupView(
             posChip.visibility = VISIBLE
         }
         meaningText.setTextColor(Color.parseColor("#334155"))
-        meaningText.text = data.definition.trim().ifEmpty { "（暂无中文释义）" }
+        meaningText.text = data.definition.trim().ifEmpty { context.getString(R.string.dict_no_definition) }
         saveButton.visibility = VISIBLE
         setSaveState(alreadySaved, alreadySaved)
     }
@@ -204,12 +204,12 @@ class DictionaryPopupView(
     private fun setSaveState(saved: Boolean, existing: Boolean) {
         if (saved) {
             saveEnabled = false
-            saveButton.text = if (existing) "✓ 已在生词本中" else "✓ 已收藏"
+            saveButton.text = context.getString(if (existing) R.string.dict_already_saved else R.string.dict_saved)
             saveButton.setTextColor(Color.parseColor("#047857"))
             saveButton.background = FloatingOverlayView.rounded(Color.parseColor("#D1FAE5"), 12f, context)
         } else {
             saveEnabled = true
-            saveButton.text = "+ 收藏到生词本"
+            saveButton.text = context.getString(R.string.dict_save)
             saveButton.setTextColor(Color.WHITE)
             saveButton.background = FloatingOverlayView.rounded(Color.parseColor("#4F46E5"), 12f, context)
         }

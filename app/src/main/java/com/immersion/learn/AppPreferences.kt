@@ -13,6 +13,16 @@ class AppPreferences(context: Context) {
         get() = ReadingMode.fromKey(prefs.getString(KEY_MODE, null))
         set(value) = prefs.edit().putString(KEY_MODE, value.storageKey).apply()
 
+    /** 字幕原语言（学习语言），默认英语。 */
+    var sourceLanguage: StudyLanguage
+        get() = StudyLanguage.fromCode(prefs.getString(KEY_SOURCE_LANG, null), StudyLanguage.ENGLISH)
+        set(value) = prefs.edit().putString(KEY_SOURCE_LANG, value.code).apply()
+
+    /** 译文语言（母语），默认中文。 */
+    var targetLanguage: StudyLanguage
+        get() = StudyLanguage.fromCode(prefs.getString(KEY_TARGET_LANG, null), StudyLanguage.CHINESE)
+        set(value) = prefs.edit().putString(KEY_TARGET_LANG, value.code).apply()
+
     var offsetMs: Int
         get() = prefs.getInt(KEY_OFFSET_MS, 0).coerceIn(-300, 300)
         set(value) = prefs.edit().putInt(KEY_OFFSET_MS, value.coerceIn(-300, 300).let { v -> (v / 10) * 10 }).apply()
@@ -75,5 +85,7 @@ class AppPreferences(context: Context) {
         const val KEY_ACTIVE_ENGINE = "active_engine_id"
         const val KEY_PENDING_ENGINE = "pending_engine_id"
         const val KEY_SEEDED = "seeded_v1"
+        const val KEY_SOURCE_LANG = "source_language"
+        const val KEY_TARGET_LANG = "target_language"
     }
 }

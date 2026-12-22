@@ -1,8 +1,8 @@
 package com.immersion.learn
 
-enum class ReadingMode(val storageKey: String, val label: String) {
-    INTENSIVE("intensive", "逐句精听"),
-    SILENT("silent", "静默伴读");
+enum class ReadingMode(val storageKey: String, @androidx.annotation.StringRes val labelRes: Int) {
+    INTENSIVE("intensive", R.string.mode_intensive),
+    SILENT("silent", R.string.mode_silent);
 
     companion object {
         fun fromKey(key: String?): ReadingMode =
@@ -13,41 +13,41 @@ enum class ReadingMode(val storageKey: String, val label: String) {
 /** 三档翻译引擎，展示文案与高保真原型 immersionlearn.html 保持一致。 */
 enum class EngineType(
     val storageKey: String,
-    val label: String,
+    @androidx.annotation.StringRes val labelRes: Int,
     val shortLabel: String,
     val displayName: String,
     val sizeLabel: String,
-    val description: String,
+    @androidx.annotation.StringRes val descriptionRes: Int,
     val modelFolder: String,
     val repoId: String
 ) {
     ML_KIT(
         storageKey = "ML_KIT",
-        label = "极速保底档 · 默认内置",
+        labelRes = R.string.engine_mlkit_label,
         shortLabel = "ML Kit",
         displayName = "Google ML Kit Translate",
         sizeLabel = "30 MB",
-        description = "零等待启动，无需下载，但不支持前后文语境。",
+        descriptionRes = R.string.engine_mlkit_desc,
         modelFolder = "",
         repoId = ""
     ),
     QWEN_05B(
         storageKey = "QWEN_05B",
-        label = "轻量流畅档 · MNN INT4",
+        labelRes = R.string.engine_qwen05_label,
         shortLabel = "Qwen 0.5B",
         displayName = "Qwen2.5-0.5B-Instruct",
         sizeLabel = "400 MB",
-        description = "支持前后文语境，速度与译文流畅度均衡。",
+        descriptionRes = R.string.engine_qwen05_desc,
         modelFolder = "qwen2.5-0.5b-instruct-mnn",
         repoId = "MNN/Qwen2.5-0.5B-Instruct-MNN"
     ),
     QWEN_15B(
         storageKey = "QWEN_15B",
-        label = "旗舰精读档 · MNN INT4",
+        labelRes = R.string.engine_qwen15_label,
         shortLabel = "Qwen 1.5B",
         displayName = "Qwen2.5-1.5B-Instruct",
         sizeLabel = "1.0 GB",
-        description = "口语与长难句最地道，精读首选推荐。",
+        descriptionRes = R.string.engine_qwen15_desc,
         modelFolder = "qwen2.5-1.5b-instruct-mnn",
         repoId = "MNN/Qwen2.5-1.5B-Instruct-MNN"
     );

@@ -1,4 +1,6 @@
 package com.immersion.learn.ui
+import com.immersion.learn.R
+import androidx.compose.ui.res.stringResource
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -113,14 +115,14 @@ private fun MainScreen() {
     var revealed by rememberSaveable { mutableStateOf(listOf<String>()) }
 
     val openOverlaySettings: () -> Unit = {
-        Toast.makeText(context, "正在打开系统设置…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, R.string.toast_opening_settings, Toast.LENGTH_SHORT).show()
         runCatching { context.startActivity(AppPermissions.overlaySettingsIntent(context)) }
-            .onFailure { Toast.makeText(context, "无法打开悬浮窗设置", Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(context, R.string.toast_open_overlay_settings_failed, Toast.LENGTH_SHORT).show() }
     }
     val openNotificationSettings: () -> Unit = {
-        Toast.makeText(context, "正在打开系统设置…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, R.string.toast_opening_settings, Toast.LENGTH_SHORT).show()
         runCatching { context.startActivity(AppPermissions.notificationListenerSettingsIntent()) }
-            .onFailure { Toast.makeText(context, "无法打开通知使用权设置", Toast.LENGTH_SHORT).show() }
+            .onFailure { Toast.makeText(context, R.string.toast_open_notification_settings_failed, Toast.LENGTH_SHORT).show() }
     }
 
     BackHandler(enabled = showPermModal) {
@@ -159,7 +161,7 @@ private fun MainScreen() {
                                 .padding(horizontal = 10.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "生词本 · 模型",
+                                text = stringResource(R.string.header_tabs),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color(0xFF475569)
@@ -234,8 +236,8 @@ private fun PermissionBanner(
     val circleColor = if (allOk) Color(0xFF10B981) else Color(0xFFF59E0B)
     val titleColor = if (allOk) Color(0xFF064E3B) else Color(0xFF78350F)
     val subColor = if (allOk) Color(0xFF047857) else Color(0xFFB45309)
-    val title = if (allOk) "就绪：在 YouTube 中分享视频即可开始精读" else "缺少 ${2 - count} 项权限，点击前往授权"
-    val subtitle = if (allOk) "悬浮窗与通知使用权已开启" else "仅需悬浮窗与通知使用权，不使用无障碍与录屏"
+    val title = if (allOk) stringResource(R.string.banner_ready_title) else stringResource(R.string.banner_missing_title, 2 - count)
+    val subtitle = stringResource(if (allOk) R.string.banner_ready_subtitle else R.string.banner_missing_subtitle)
 
     Row(
         modifier = Modifier
@@ -306,7 +308,7 @@ private fun BottomNavBar(
         ) {
             NavItem(
                 selected = selectedTab == 0,
-                label = "生词本",
+                label = stringResource(R.string.tab_vocabulary),
                 badge = vocabCount.toString(),
                 onClick = { onSelect(0) }
             ) {
@@ -318,7 +320,7 @@ private fun BottomNavBar(
             }
             NavItem(
                 selected = selectedTab == 1,
-                label = "模型下载",
+                label = stringResource(R.string.tab_models),
                 badge = null,
                 onClick = { onSelect(1) }
             ) {
@@ -418,7 +420,7 @@ private fun PermissionModal(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "开启精读权限",
+                    text = stringResource(R.string.perm_modal_title),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = TextDark
@@ -434,13 +436,16 @@ private fun PermissionModal(
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
+            val permExplain1 = stringResource(R.string.perm_explain_1)
+            val permExplainBold = stringResource(R.string.perm_explain_bold)
+            val permExplain2 = stringResource(R.string.perm_explain_2)
             Text(
                 text = buildAnnotatedString {
-                    append("精读需要以下两项权限：悬浮窗用来在视频上方显示字幕；通知使用权只用来读取 YouTube 的播放状态（播放、暂停和进度），")
+                    append(permExplain1)
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color(0xFF475569))) {
-                        append("不会读取或上传其他应用的通知内容")
+                        append(permExplainBold)
                     }
-                    append("。本应用不使用无障碍服务，也不录音或录屏。")
+                    append(permExplain2)
                 },
                 fontSize = 11.sp,
                 color = Slate500,
@@ -448,15 +453,15 @@ private fun PermissionModal(
             )
             Spacer(modifier = Modifier.height(14.dp))
             PermissionRow(
-                title = "悬浮窗权限",
-                code = "在视频上方显示英文字幕与译文",
+                title = stringResource(R.string.perm_overlay_title),
+                code = stringResource(R.string.perm_overlay_desc),
                 granted = overlayGranted,
                 onOpen = onOpenOverlay
             )
             Spacer(modifier = Modifier.height(10.dp))
             PermissionRow(
-                title = "通知使用权",
-                code = "读取 YouTube 播放状态，实现逐句暂停与重听",
+                title = stringResource(R.string.perm_notification_title),
+                code = stringResource(R.string.perm_notification_desc),
                 granted = notificationGranted,
                 onOpen = onOpenNotification
             )
@@ -471,7 +476,7 @@ private fun PermissionModal(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "完成并返回",
+                    text = stringResource(R.string.perm_done),
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold

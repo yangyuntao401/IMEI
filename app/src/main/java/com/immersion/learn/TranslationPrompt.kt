@@ -5,6 +5,13 @@ object TranslationPrompt {
     const val SYSTEM_PROMPT =
         "你是一个英译中字幕翻译引擎。结合前后文语境，将当前英文句子精准、自然地翻译为简体中文。只输出当前句的中文译文，严禁翻译前后文，严禁输出任何解释或多余符号。"
 
+    fun systemPrompt(source: StudyLanguage, target: StudyLanguage): String =
+        "You are a subtitle translation engine. Translate the current sentence from " +
+            "${source.englishName} into ${target.englishName}, using the surrounding " +
+            "context only to resolve meaning. Output only the ${target.englishName} " +
+            "translation of the current sentence. Do not translate the context. " +
+            "Do not add explanations, labels, or extra symbols."
+
     private val SPECIAL_TOKENS = listOf("<|im_end|>", "<|im_start|>", "<|endoftext|>", "<eop>", "</s>")
     private val LABEL_PREFIX = Regex("^(译文|翻译|中文译文|中文|简体中文|Chinese|Translation)\\s*[:：]\\s*", RegexOption.IGNORE_CASE)
     private val CODE_FENCE = Regex("```[a-zA-Z]*\\s*|```")

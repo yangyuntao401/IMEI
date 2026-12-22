@@ -91,7 +91,7 @@ class ModelDownloadWorker(
         if (!ModelCatalog.isDownloadable(engine)) return@withContext Result.failure()
         val dir = ModelCatalog.modelDir(applicationContext, engine)
         if (!dir.exists() && !dir.mkdirs()) {
-            return@withContext Result.failure(errorData("无法创建模型目录"))
+            return@withContext Result.failure(errorData(applicationContext.getString(R.string.download_no_dir)))
         }
         val flag = File(dir, ModelCatalog.READY_FLAG)
         if (flag.exists()) flag.delete()
@@ -107,7 +107,7 @@ class ModelDownloadWorker(
 
         try {
             files.forEachIndexed { index, file ->
-                if (isStopped) return@withContext Result.failure(errorData("已取消"))
+                if (isStopped) return@withContext Result.failure(errorData(applicationContext.getString(R.string.download_cancelled)))
                 val target = File(dir, file.name)
                 val part = File(dir, "${file.name}.tmp")
                 if (target.isFile && target.length() == file.bytes) {
@@ -123,19 +123,19 @@ class ModelDownloadWorker(
                 }
                 val result = downloadFile(engine, file, part, existing, index, files.size, completed, totalAll)
                 if (result != DownloadOutcome.DONE) {
-                    if (isStopped) return@withContext Result.failure(errorData("已取消"))
+                    if (isStopped) return@withContext Result.failure(errorData(applicationContext.getString(R.string.download_cancelled)))
                     return@withContext when (result) {
                         DownloadOutcome.RETRY -> Result.retry()
-                        else -> Result.failure(errorData("下载失败：${file.name}"))
+                        else -> Result.failure(errorData(applicationContext.getString(R.string.download_failed_file, file.name)))
                     }
                 }
                 if (part.length() != file.bytes) {
                     return@withContext if (part.length() < file.bytes) Result.retry()
-                    else Result.failure(errorData("文件大小校验失败：${file.name}"))
+                    else Result.failure(errorData(applicationContext.getString(R.string.download_size_check_failed, file.name)))
                 }
                 if (target.exists()) target.delete()
                 if (!part.renameTo(target)) {
-                    return@withContext Result.failure(errorData("无法保存模型文件：${file.name}"))
+                    return@withContext Result.failure(errorData(applicationContext.getString(R.string.download_save_failed, file.name)))
                 }
                 completed += file.bytes
                 emitProgress(engine, file.name, index, files.size, completed, totalAll, 0.0)
@@ -152,9 +152,9 @@ class ModelDownloadWorker(
                 )
             )
         } catch (e: IOException) {
-            if (isStopped) Result.failure(errorData("已取消")) else Result.retry()
+            if (isStopped) Result.failure(errorData(applicationContext.getString(R.string.download_cancelled))) else Result.retry()
         } catch (e: Throwable) {
-            if (isStopped) Result.failure(errorData("已取消")) else Result.failure(errorData(e.message ?: "下载异常"))
+            if (isStopped) Result.failure(errorData(applicationContext.getString(R.string.download_cancelled))) else Result.failure(errorData(e.message ?: applicationContext.getString(R.string.download_error)))
         }
     }
 
@@ -257,7 +257,7 @@ class ModelDownloadWorker(
     private suspend fun showForeground(engine: EngineType, fileName: String, downloaded: Long, total: Long) {
         val notification: Notification = NotificationCompat.Builder(applicationContext, App.CHANNEL_DOWNLOAD)
             .setSmallIcon(R.drawable.ic_stat_caption)
-            .setContentTitle("正在下载 ${engine.shortLabel}")
+            .setContentTitle(applicationContext.getString(R.string.download_notif_title, engine.shortLabel))
             .setContentText("${modelProgressText(downloaded, total)} · $fileName")
             .setOnlyAlertOnce(true)
             .setOngoing(true)
@@ -272,7 +272,7 @@ class ModelDownloadWorker(
     }
 
     private fun modelProgressText(downloaded: Long, total: Long): String {
-        if (total <= 0L) return "准备中"
+        if (total <= 0L) return applicationContext.getString(R.string.download_preparing)
         val percent = (downloaded * 100.0 / total).toInt().coerceIn(0, 100)
         return "$percent% (${ModelCatalog.formatBytes(downloaded)} / ${ModelCatalog.formatBytes(total)})"
     }
