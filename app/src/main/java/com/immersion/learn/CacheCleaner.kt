@@ -12,7 +12,7 @@ import java.io.File
  * - Cache / temporary files can be deleted at any time.
  * - Downloaded translation models are user data: they are only deleted from
  *   their own model card, never by "clear cache".
- * - Downloaded dictionary packs (filesDir/dictionaries/*.db) are likewise
+ * - Downloaded dictionary packs (filesDir/dictionaries/ *.db) are likewise
  *   user data: counted in stats, never deleted by "clear cache"; only their
  *   unfinished .tmp downloads count as partial downloads.
  * - The vocabulary database and preferences are never touched here.
