@@ -695,6 +695,11 @@ class OverlayCaptionService : Service() {
             overlayView?.applyOpacity(opacity)
         }
 
+        override fun onOffsetChanged(offsetMs: Int) {
+            prefs.offsetMs = offsetMs
+            bridge?.setOffsetMs(offsetMs)
+        }
+
         override fun onDragStart() {
             val p = overlayParams ?: return
             dragStartX = p.x
@@ -787,6 +792,7 @@ class OverlayCaptionService : Service() {
                 progress = progress,
                 showZh = showZh,
                 opacity = appearancePrefs.opacity,
+                offsetMs = prefs.offsetMs,
                 engineBadge = activeEngine.shortLabel,
                 savedWords = savedWords,
                 models = overlayModels

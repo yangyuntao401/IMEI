@@ -42,6 +42,7 @@ data class OverlayUiState(
     val progress: Float = 0f,
     val showZh: Boolean = true,
     val opacity: Int = 88,
+    val offsetMs: Int = 0,
     val engineBadge: String = "ML Kit",
     val savedWords: Set<String> = emptySet(),
     val models: List<OverlayModelOption> = emptyList()
@@ -70,6 +71,7 @@ class FloatingOverlayView(
         fun onSettingsOpened()
         fun onSelectModelNextShare(engine: EngineType)
         fun onOpacityChanged(opacity: Int)
+        fun onOffsetChanged(offsetMs: Int)
         fun onDragStart()
         fun onDragMove(dx: Float, dy: Float)
         fun onDragEnd()
@@ -98,11 +100,14 @@ class FloatingOverlayView(
     private val settingsPanel: LinearLayout
     private val opacityValue: TextView
     private val opacityBar: SeekBar
+    private val offsetValue: TextView
+    private val offsetBar: SeekBar
     private val modelsRow: LinearLayout
     private val resizeHandle: ResizeHandleView
 
     private var settingsOpen = false
     private var appliedOpacity = -1
+    private var appliedOffsetMs = Int.MIN_VALUE
     private var lastEngineBadge: String? = null
     private var lastModeLabel: String? = null
     private var lastEnglish: String? = null
@@ -353,6 +358,74 @@ class FloatingOverlayView(
         }
         settingsPanel.addView(opacityBar)
 
+        // Timeline offset below opacity; takes effect immediately.
+        val offsetHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8f)
+            }
+        }
+        offsetHeader.addView(TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(Color.parseColor("#CBD5E1"))
+            text = context.getString(R.string.offset_title)
+            layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        })
+        offsetValue = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#A5B4FC"))
+            includeFontPadding = false
+        }
+        offsetHeader.addView(offsetValue)
+        settingsPanel.addView(offsetHeader)
+
+        offsetBar = SeekBar(context).apply {
+            max = 60
+            progress = 30
+            progressTintList = ColorStateList.valueOf(Color.parseColor("#6366F1"))
+            thumbTintList = ColorStateList.valueOf(Color.parseColor("#818CF8"))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#334155"))
+            splitTrack = false
+            setPadding(0, dp(4f), 0, dp(4f))
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser || updatingSeekBar) return
+                    val value = (progress * 10 - 300).coerceIn(-300, 300)
+                    appliedOffsetMs = value
+                    offsetValue.text = if (value > 0) "+$value ms" else "$value ms"
+                    callbacks.onOffsetChanged(value)
+                }
+
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        settingsPanel.addView(offsetBar)
+
+        val offsetLabels = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        }
+        for (labelRes in listOf(R.string.offset_earlier, null, R.string.offset_later)) {
+            offsetLabels.addView(TextView(context).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                typeface = Typeface.MONOSPACE
+                setTextColor(Color.parseColor("#94A3B8"))
+                gravity = when (labelRes) {
+                    R.string.offset_earlier -> Gravity.START
+                    R.string.offset_later -> Gravity.END
+                    else -> Gravity.CENTER
+                }
+                text = labelRes?.let { context.getString(it) } ?: "0ms"
+                layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            })
+        }
+        settingsPanel.addView(offsetLabels)
+
         val modelHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -491,6 +564,7 @@ class FloatingOverlayView(
 
         progressView.setFraction(state.progress)
         applyOpacity(state.opacity)
+        applyOffset(state.offsetMs)
 
         if (state.english != lastEnglish || state.savedWords != lastSavedWords) {
             lastEnglish = state.english
@@ -618,6 +692,19 @@ class FloatingOverlayView(
         if (opacityBar.progress != target) {
             updatingSeekBar = true
             opacityBar.progress = target
+            updatingSeekBar = false
+        }
+    }
+
+    fun applyOffset(offsetMs: Int) {
+        val value = offsetMs.coerceIn(-300, 300)
+        if (value == appliedOffsetMs) return
+        appliedOffsetMs = value
+        offsetValue.text = if (value > 0) "+$value ms" else "$value ms"
+        val target = (value + 300) / 10
+        if (offsetBar.progress != target) {
+            updatingSeekBar = true
+            offsetBar.progress = target
             updatingSeekBar = false
         }
     }
