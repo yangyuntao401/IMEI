@@ -68,5 +68,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="YouTube floating study captions and sentence-by-sentence listening" />
         </service>
+        <!-- WorkManager 前台下载服务：targetSdk 36 必须声明 dataSync 类型，
+             否则 setForeground(DATA_SYNC) 在 Android 14+ 会抛异常导致闪退 -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
     </application>
 </manifest>

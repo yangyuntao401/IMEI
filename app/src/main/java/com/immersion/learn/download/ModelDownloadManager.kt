@@ -3,6 +3,7 @@ package com.immersion.learn.download
 import android.app.Notification
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -98,10 +99,10 @@ class ModelDownloadWorker(
 
         val files = ModelCatalog.files(engine)
         val totalAll = ModelCatalog.totalBytes(engine)
-        var completed = files.sumOf { f ->
-            val target = File(dir, f.name)
-            if (target.isFile && target.length() == f.bytes) f.bytes else 0L
-        }
+        // completed counts only files finished in this run's loop below;
+        // pre-existing complete files are added there, not here (double count).
+        var completed = 0L
+        Log.i("IMEI", "model download start engine=$engine total=$totalAll")
         showForeground(engine, files.firstOrNull()?.name.orEmpty(), completed, totalAll)
         emitProgress(engine, files.firstOrNull()?.name.orEmpty(), 0, files.size, completed, totalAll, 0.0)
 
@@ -152,8 +153,10 @@ class ModelDownloadWorker(
                 )
             )
         } catch (e: IOException) {
+            Log.w("IMEI", "model download IO error, will retry", e)
             if (isStopped) Result.failure(errorData(applicationContext.getString(R.string.download_cancelled))) else Result.retry()
         } catch (e: Throwable) {
+            Log.e("IMEI", "model download failed", e)
             if (isStopped) Result.failure(errorData(applicationContext.getString(R.string.download_cancelled))) else Result.failure(errorData(e.message ?: applicationContext.getString(R.string.download_error)))
         }
     }
