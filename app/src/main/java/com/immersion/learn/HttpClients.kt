@@ -3,7 +3,9 @@ package com.immersion.learn
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -40,9 +42,49 @@ object HttpClients {
         cookies.clear()
     }
 
+    /**
+     * Rate limiter for YouTube requests: at most one request every
+     * [MIN_INTERVAL_MS], serialized across threads. Repeated rapid subtitle
+     * fetches get the IP throttled (HTTP 429 / bot check), so every request
+     * through [client] waits its turn. A 429 response is retried with
+     * exponential backoff, honoring Retry-After when present.
+     */
+    private object YouTubeRateLimitInterceptor : Interceptor {
+        private const val MIN_INTERVAL_MS = 1_200L
+        private const val MAX_RETRIES = 2
+        private val lock = Any()
+        private var lastRequestAtMs = 0L
+
+        private fun awaitTurn() {
+            synchronized(lock) {
+                val now = System.currentTimeMillis()
+                val wait = lastRequestAtMs + MIN_INTERVAL_MS - now
+                if (wait > 0) Thread.sleep(wait)
+                lastRequestAtMs = System.currentTimeMillis()
+            }
+        }
+
+        override fun intercept(chain: Interceptor.Chain): Response {
+            var attempt = 0
+            while (true) {
+                awaitTurn()
+                val response = chain.proceed(chain.request())
+                if (response.code != 429 || attempt >= MAX_RETRIES) return response
+                val retryAfterSec = response.header("Retry-After")?.toLongOrNull()
+                response.close()
+                val backoffMs = retryAfterSec?.times(1000)?.coerceIn(2_000L, 30_000L)
+                    ?: (3_000L shl attempt)
+                Thread.sleep(backoffMs)
+                attempt++
+            }
+        }
+    }
+
+    /** Client for YouTube subtitle requests only; rate-limited, see above. */
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .cookieJar(cookieJar)
+            .addInterceptor(YouTubeRateLimitInterceptor)
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
