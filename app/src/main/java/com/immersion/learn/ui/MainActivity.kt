@@ -2,8 +2,6 @@ package com.immersion.learn.ui
 import com.immersion.learn.R
 import androidx.compose.ui.res.stringResource
 
-import android.content.ClipboardManager
-import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.widget.Toast
@@ -43,7 +41,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,14 +59,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.immersion.learn.AppPermissions
-import com.immersion.learn.AppPreferences
-import com.immersion.learn.OverlayCaptionService
-import com.immersion.learn.YouTubeUrlParser
 import com.immersion.learn.data.StudyDatabase
 import com.immersion.learn.data.VocabularyEntry
 import java.util.Locale
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** 浅色双 Tab 主界面：顶部白底标题 + 动态权限横幅 + 权限弹窗 + 生词本/模型下载 + 底部双导航。 */
 class MainActivity : ComponentActivity() {
@@ -101,27 +93,6 @@ private fun MainScreen() {
     val dao = remember { StudyDatabase.get(context).vocabularyDao() }
     val words by remember { dao.observeAll() }.collectAsState(initial = emptyList<VocabularyEntry>())
 
-    val scope = rememberCoroutineScope()
-    var clipboardVideoId by remember { mutableStateOf<String?>(null) }
-    var clipboardLink by remember { mutableStateOf<String?>(null) }
-    var dismissedLink by remember { mutableStateOf<String?>(null) }
-    fun checkClipboard() {
-        scope.launch {
-            // Android 10+ only allows clipboard reads while focused; wait a beat after resume.
-            delay(300)
-            val text = runCatching {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.primaryClip?.takeIf { it.itemCount > 0 }
-                    ?.getItemAt(0)?.coerceToText(context)?.toString()
-            }.getOrNull() ?: return@launch
-            val videoId = YouTubeUrlParser.parseVideoId(text) ?: return@launch
-            if (text != dismissedLink) {
-                clipboardLink = text
-                clipboardVideoId = videoId
-            }
-        }
-    }
-
     var overlayGranted by remember { mutableStateOf(AppPermissions.hasOverlay(context)) }
     var notificationGranted by remember { mutableStateOf(AppPermissions.hasNotificationAccess(context)) }
     fun refreshPermissions() {
@@ -132,9 +103,6 @@ private fun MainScreen() {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_START) {
                 refreshPermissions()
-            }
-            if (event == Lifecycle.Event.ON_RESUME) {
-                checkClipboard()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -156,29 +124,6 @@ private fun MainScreen() {
         Toast.makeText(context, R.string.toast_opening_settings, Toast.LENGTH_SHORT).show()
         runCatching { context.startActivity(AppPermissions.notificationListenerSettingsIntent()) }
             .onFailure { Toast.makeText(context, R.string.toast_open_notification_settings_failed, Toast.LENGTH_SHORT).show() }
-    }
-
-    val startClipboardStudy: () -> Unit = {
-        val videoId = clipboardVideoId
-        if (videoId != null) {
-            if (!AppPermissions.allGranted(context)) {
-                Toast.makeText(context, R.string.toast_enable_permissions_first, Toast.LENGTH_LONG).show()
-            } else {
-                runCatching {
-                    AppPreferences(context).promotePendingEngine()
-                    OverlayCaptionService.begin(context, videoId)
-                }.onFailure {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.toast_start_service_failed, it.message ?: context.getString(R.string.unknown_error)),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-                dismissedLink = clipboardLink
-                clipboardVideoId = null
-                clipboardLink = null
-            }
-        }
     }
 
     BackHandler(enabled = showPermModal) {
@@ -246,16 +191,6 @@ private fun MainScreen() {
                     .padding(innerPadding)
                     .background(BgColor)
             ) {
-                if (clipboardVideoId != null) {
-                    ClipboardLinkCard(
-                        onStart = startClipboardStudy,
-                        onDismiss = {
-                            dismissedLink = clipboardLink
-                            clipboardVideoId = null
-                            clipboardLink = null
-                        }
-                    )
-                }
                 Box(modifier = Modifier.weight(1f)) {
                 when (tab) {
                     0 -> VocabScreen(
@@ -286,59 +221,6 @@ private fun MainScreen() {
                     showPermModal = false
                     refreshPermissions()
                 }
-            )
-        }
-    }
-}
-
-@Composable
-private fun ClipboardLinkCard(
-    onStart: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFFEEF2FF))
-            .border(1.dp, Color(0xFFC7D2FE), RoundedCornerShape(16.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = stringResource(R.string.clipboard_link_detected),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextDark,
-            modifier = Modifier.weight(1f)
-        )
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color(0xFF4F46E5))
-                .clickable(onClick = onStart)
-                .padding(horizontal = 14.dp, vertical = 7.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.clipboard_start_study),
-                color = Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Spacer(modifier = Modifier.size(6.dp))
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .clickable(onClick = onDismiss)
-                .padding(horizontal = 8.dp, vertical = 7.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.clipboard_dismiss),
-                color = Slate500,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
             )
         }
     }

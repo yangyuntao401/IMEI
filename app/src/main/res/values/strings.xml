@@ -62,9 +62,6 @@
     <string name="toast_save_failed">Save failed, please try again</string>
     <string name="toast_no_youtube_link">No YouTube video link recognized</string>
     <string name="toast_enable_permissions_first">Open IMEI first to enable overlay and notification access</string>
-    <string name="clipboard_link_detected">YouTube link detected</string>
-    <string name="clipboard_start_study">Start studying</string>
-    <string name="clipboard_dismiss">Dismiss</string>
     <string name="toast_start_service_failed">Could not start study service: %1$s</string>
     <string name="extract_parsing">Parsing video subtitles…</string>
     <string name="youtube_video_fallback">YouTube video</string>
