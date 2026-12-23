@@ -72,8 +72,22 @@ object ModelCatalog {
         }
     }
 
-    fun modelUrl(type: EngineType, file: ModelFile): String =
-        "https://modelscope.cn/models/${type.repoId}/resolve/master/${file.name}"
+    /**
+     * Download sources in preference order. Hugging Face (taobao-mnn) first:
+     * its CDN is much faster outside China; ModelScope is the fallback.
+     * Both host byte-identical files (sizes in the catalog match both).
+     */
+    fun modelUrls(type: EngineType, file: ModelFile): List<String> {
+        val folder = when (type) {
+            EngineType.QWEN_05B -> "Qwen2.5-0.5B-Instruct-MNN"
+            EngineType.QWEN_15B -> "Qwen2.5-1.5B-Instruct-MNN"
+            EngineType.ML_KIT -> ""
+        }
+        return listOf(
+            "https://huggingface.co/taobao-mnn/$folder/resolve/main/${file.name}",
+            "https://modelscope.cn/models/${type.repoId}/resolve/master/${file.name}"
+        )
+    }
 
     fun formatBytes(bytes: Long): String {
         if (bytes <= 0L) return "0 MB"
