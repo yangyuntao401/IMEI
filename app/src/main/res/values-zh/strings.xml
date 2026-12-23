@@ -57,6 +57,9 @@
     <string name="toast_save_failed">收藏失败，请重试</string>
     <string name="toast_no_youtube_link">未识别到 YouTube 视频链接</string>
     <string name="toast_enable_permissions_first">请先打开「IMEI」开启悬浮窗和通知使用权</string>
+    <string name="clipboard_link_detected">检测到 YouTube 链接</string>
+    <string name="clipboard_start_study">开始精读</string>
+    <string name="clipboard_dismiss">关闭</string>
     <string name="toast_start_service_failed">无法启动精读服务：%1$s</string>
     <string name="extract_parsing">正在解析视频字幕…</string>
     <string name="youtube_video_fallback">YouTube 视频</string>
