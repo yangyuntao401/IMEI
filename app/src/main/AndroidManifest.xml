@@ -35,15 +35,6 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-        <!-- 通知栏快捷入口：读剪贴板链接直接开始精读 -->
-        <activity
-            android:name=".QuickStartActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-
         <!-- 零跳转透明分享中转页 -->
         <activity
             android:name=".ShareDispatchActivity"

@@ -4,11 +4,8 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ComponentName
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import android.os.Build
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -27,7 +24,6 @@ class App : Application() {
         super.onCreate()
         createChannels()
         pushShareShortcut()
-        postQuickStartNotification(this)
         seedInitialVocabularyIfNeeded()
     }
 
@@ -71,14 +67,8 @@ class App : Application() {
             description = getString(R.string.download_channel_desc)
             setShowBadge(false)
         }
-        val quickStart = NotificationChannel(
-            CHANNEL_QUICK_START,
-            getString(R.string.quick_start_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply { setShowBadge(false) }
         nm.createNotificationChannel(overlay)
         nm.createNotificationChannel(download)
-        nm.createNotificationChannel(quickStart)
     }
 
     /** 首次安装写入原型展示用的 4 个示例生词，之后完全由用户增删。 */
@@ -147,42 +137,6 @@ class App : Application() {
     companion object {
         const val CHANNEL_OVERLAY = "overlay_caption"
         const val CHANNEL_DOWNLOAD = "model_download"
-        const val CHANNEL_QUICK_START = "quick_start"
-        private const val QUICK_START_NOTIFICATION_ID = 4201
 
-        /**
-         * Persistent low-priority notification with a one-tap start:
-         * copy a YouTube link, pull down the shade, tap Start, and the
-         * overlay session begins without opening the app UI.
-         */
-        fun postQuickStartNotification(context: Context) {
-            runCatching {
-                val manager = NotificationManagerCompat.from(context)
-                if (!manager.areNotificationsEnabled()) return
-                val startIntent = PendingIntent.getActivity(
-                    context, 0,
-                    Intent(context, QuickStartActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                val openIntent = PendingIntent.getActivity(
-                    context, 1,
-                    Intent(context, com.immersion.learn.ui.MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                val notification = NotificationCompat.Builder(context, CHANNEL_QUICK_START)
-                    .setSmallIcon(R.drawable.ic_stat_caption)
-                    .setContentTitle(context.getString(R.string.quick_start_title))
-                    .setContentText(context.getString(R.string.quick_start_text))
-                    .setContentIntent(openIntent)
-                    .addAction(0, context.getString(R.string.quick_start_action), startIntent)
-                    .setOngoing(true)
-                    .setShowWhen(false)
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .build()
-                manager.notify(QUICK_START_NOTIFICATION_ID, notification)
-            }
-        }
     }
 }

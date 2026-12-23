@@ -1,11 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IMEI</string>
-    <string name="toast_copy_link_first">先在 YouTube 复制链接，再点开始精读</string>
-    <string name="quick_start_action">开始精读</string>
-    <string name="quick_start_text">复制 YouTube 链接后点开始精读</string>
-    <string name="quick_start_title">IMEI 精读</string>
-    <string name="quick_start_channel_name">快捷精读</string>
     <string name="share_shortcut_label">用 IMEI 精读</string>
     <string name="notification_listener_label">IMEI · 媒体会话读取</string>
     <string name="overlay_channel_name">悬浮精读</string>

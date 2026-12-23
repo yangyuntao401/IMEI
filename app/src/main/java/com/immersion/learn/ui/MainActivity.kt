@@ -71,7 +71,6 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
-        com.immersion.learn.App.postQuickStartNotification(this)
         setContent {
             ImmersionTheme {
                 MainScreen()
