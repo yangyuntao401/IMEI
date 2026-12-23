@@ -3,7 +3,12 @@ package com.immersion.learn
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
 import android.os.Build
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.immersion.learn.data.StudyDatabase
 import com.immersion.learn.data.VocabularyEntry
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +22,29 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         createChannels()
+        pushShareShortcut()
         seedInitialVocabularyIfNeeded()
+    }
+
+    /**
+     * Registers a Sharing Shortcut so IMEI appears in the share sheet's
+     * direct-share row instead of being buried under "More".
+     */
+    private fun pushShareShortcut() {
+        runCatching {
+            val shortcut = ShortcutInfoCompat.Builder(this, "share_video")
+                .setShortLabel(getString(R.string.share_shortcut_label))
+                .setLongLabel(getString(R.string.share_shortcut_label))
+                .setIcon(IconCompat.createWithResource(this, R.drawable.ic_launcher))
+                .setCategories(setOf("com.yangyuntao.imei.category.SHARE_VIDEO"))
+                .setIntent(
+                    Intent(Intent.ACTION_SEND)
+                        .setComponent(ComponentName(this, ShareDispatchActivity::class.java))
+                        .setType("text/plain")
+                )
+                .build()
+            ShortcutManagerCompat.pushDynamicShortcut(this, shortcut)
+        }
     }
 
     private fun createChannels() {

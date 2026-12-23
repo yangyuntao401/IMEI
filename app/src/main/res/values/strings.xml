@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IMEI</string>
+    <string name="share_shortcut_label">Study in IMEI</string>
     <string name="notification_listener_label">IMEI · Media session access</string>
     <string name="overlay_channel_name">Floating study captions</string>
     <string name="download_channel_name">Model downloads</string>
