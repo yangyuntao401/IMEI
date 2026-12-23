@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IMEI</string>
+    <string name="toast_copy_link_first">Copy a YouTube link first, then tap Start</string>
+    <string name="quick_start_action">Start studying</string>
+    <string name="quick_start_text">Copy a YouTube link, then tap Start</string>
+    <string name="quick_start_title">IMEI study</string>
+    <string name="quick_start_channel_name">Quick start</string>
     <string name="share_shortcut_label">Study in IMEI</string>
     <string name="notification_listener_label">IMEI · Media session access</string>
     <string name="overlay_channel_name">Floating study captions</string>
