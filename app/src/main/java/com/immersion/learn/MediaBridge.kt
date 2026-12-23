@@ -33,7 +33,7 @@ data class MediaBridgeState(
  */
 class MediaBridge(
     context: Context,
-    private val cues: List<SubtitleCue>,
+    cues: List<SubtitleCue>,
     private val title: String,
     private val videoId: String,
     initialMode: ReadingMode,
@@ -44,6 +44,9 @@ class MediaBridge(
     interface Listener {
         fun onSessionEnded(reason: String)
     }
+
+    /** Replaced in place when semantic segmentation refines the track. */
+    private var cues: List<SubtitleCue> = cues
 
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
@@ -248,6 +251,20 @@ class MediaBridge(
     fun previous(): Boolean = navigate(-1, replay = false)
 
     fun next(): Boolean = navigate(+1, replay = false)
+
+    /**
+     * Swaps in refined cues mid-session. The current sentence is relocated
+     * by playback position so studying continues on the same spoken line.
+     * Returns the new current cue index.
+     */
+    fun updateCues(newCues: List<SubtitleCue>): Int {
+        if (newCues.isEmpty() || ended) return currentCueIndex
+        cues = newCues
+        currentCueIndex = cueAt(realPosMs)
+        autoPauseIssued = false
+        publish()
+        return currentCueIndex
+    }
 
     fun currentMode(): ReadingMode = mode
 
