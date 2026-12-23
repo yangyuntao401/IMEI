@@ -172,16 +172,17 @@ class ModelDownloadWorker(
         totalAll: Long
     ): DownloadOutcome {
         var lastOutcome = DownloadOutcome.RETRY
+        var remainingBytes = existingBytes
         for (url in ModelCatalog.modelUrls(engine, modelFile)) {
             val outcome = downloadFromUrl(
-                url, engine, modelFile, part, existingBytes, index, count, completedBefore, totalAll
+                url, engine, modelFile, part, remainingBytes, index, count, completedBefore, totalAll
             )
             if (outcome == DownloadOutcome.DONE || outcome == DownloadOutcome.CANCEL) return outcome
             lastOutcome = outcome
             Log.w("IMEI", "model file ${modelFile.name} from $url -> $outcome, trying next source")
             // Partial bytes may come from a different source; sizes are
             // identical across sources so resume stays valid.
-            existingBytes = if (part.isFile) part.length().coerceAtMost(modelFile.bytes) else 0L
+            remainingBytes = if (part.isFile) part.length().coerceAtMost(modelFile.bytes) else 0L
         }
         return lastOutcome
     }
